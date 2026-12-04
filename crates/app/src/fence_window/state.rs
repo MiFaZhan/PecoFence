@@ -277,6 +277,8 @@ pub struct FenceViewState {
     /// Client point of the press (a chevron press dragged past the threshold becomes a title
     /// drag, so the right end of the title row still moves the fence).
     pub(super) press_origin: (i32, i32),
+    /// 桌面分页: where the wheel was pressed and held here (screen px), while it is held.
+    pub(super) middle_origin: Option<(i32, i32)>,
     /// Keyboard focus ring shown on the cursor item (after keyboard navigation, until a mouse
     /// click or focus loss).
     pub(super) focus_visible: bool,

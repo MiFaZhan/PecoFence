@@ -99,17 +99,50 @@ pub(super) fn on_setcursor(
     plain()
 }
 
-/// 桌面分页: the wheel pressed on a fence flips to the next page (the desktop's own wheel
-/// does it on the bare desktop). Nothing happens when there is no page at all: the App
-/// decides, and a plain click on a middle button stays free.
+/// 桌面分页: holding the wheel (the middle button) on a fence and dragging left or right turns
+/// a page, as it does on the bare desktop; letting go without moving turns to the next one.
+/// Nothing happens when there is no page at all: the App decides.
 pub(super) fn on_mbuttondown(
+    h: &HandlerCtx,
+    hwnd: HWND,
+    _wparam: usize,
+    _lparam: isize,
+) -> Option<isize> {
+    let at = window::cursor_pos();
+    if let Some(v) = h.view.borrow_mut().as_mut() {
+        v.middle_origin = Some((at.x, at.y));
+    }
+    // The drag may leave the fence before the wheel is let go.
+    window::set_capture(hwnd);
+    Some(0)
+}
+
+/// The wheel let go: how far it went sideways decides the page ([`crate::anchor::MIDDLE_DRAG_PX`]).
+pub(super) fn on_mbuttonup(
     h: &HandlerCtx,
     _hwnd: HWND,
     _wparam: usize,
     _lparam: isize,
 ) -> Option<isize> {
+    window::release_capture();
+    let origin = h
+        .view
+        .borrow_mut()
+        .as_mut()
+        .and_then(|v| v.middle_origin.take());
+    let Some((sx, sy)) = origin else {
+        return Some(0);
+    };
+    let at = window::cursor_pos();
+    let (dx, dy) = (at.x - sx, at.y - sy);
+    let step = if dx.abs() >= crate::anchor::MIDDLE_DRAG_PX && dx.abs() > dy.abs() {
+        if dx < 0 { 1 } else { -1 }
+    } else {
+        1
+    };
     if let Some(v) = h.view.borrow_mut().as_mut() {
-        v.queue.push(crate::commands::Command::PageFlip(1));
+        tracing::info!(dx, dy, step, "wheel held and dragged on a fence");
+        v.queue.push(crate::commands::Command::PageFlip(step));
     }
     Some(0)
 }

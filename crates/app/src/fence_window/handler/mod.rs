@@ -430,6 +430,7 @@ impl FenceWindow {
                     msg::WM_MOUSELEAVE => mouse::on_mouseleave(h, hwnd, wparam, lparam),
                     msg::WM_LBUTTONDOWN => mouse::on_lbuttondown(h, hwnd, wparam, lparam),
                     msg::WM_MBUTTONDOWN => mouse::on_mbuttondown(h, hwnd, wparam, lparam),
+                    msg::WM_MBUTTONUP => mouse::on_mbuttonup(h, hwnd, wparam, lparam),
                     msg::WM_LBUTTONUP => mouse::on_lbuttonup(h, hwnd, wparam, lparam),
                     msg::WM_CAPTURECHANGED => {
                         super::web::on_capture_changed(h);

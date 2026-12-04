@@ -46,6 +46,9 @@ const TIMER_REORDER_LATER: usize = 16;
 /// foreground change: show desktop raises the desktop over the fences and lowers it again then.
 const SHELL_REORDER_WATCH_MS: u128 = 1000;
 const QUICKHIDE_DELAY_MS: u32 = 300;
+/// 桌面分页: how far the wheel must be dragged sideways to turn a page, in pixels (a shake of
+/// the hand stays a plain press).
+pub(crate) const MIDDLE_DRAG_PX: i32 = 40;
 /// While a rectangle is drawn on the desktop: Esc is looked for this often (the desktop has
 /// the keyboard, not PecoFence).
 const TIMER_MARQUEE_WATCH: usize = 20;
@@ -448,9 +451,11 @@ pub struct DesktopAnchor {
     /// The desktop came to the front: clicked, or shown with Win+D (which Windows 10 does not
     /// always report as a foreground change).
     pub on_desktop_front: Option<Box<dyn Fn()>>,
-    /// 桌面分页: the wheel turned or the wheel was pressed on the bare desktop, with how far to
-    /// go (−1 the page before, +1 the page after).
+    /// 桌面分页: a turn of the wheel, or a horizontal drag with the wheel held, on the bare
+    /// desktop, with how far to go (−1 the page before, +1 the page after).
     pub on_desktop_page_flip: Option<Box<dyn Fn(isize)>>,
+    /// Where the wheel was pressed and is being held (桌面分页: 中键左右拖).
+    middle_start: Option<POINT>,
     /// The last refused placement above the host (window above it, HRESULT), logged once until
     /// the cause changes or the placement works again.
     anchor_refused: Option<(isize, i32)>,
@@ -684,6 +689,7 @@ impl DesktopAnchor {
             on_foreground_changed: None,
             on_desktop_front: None,
             on_desktop_page_flip: None,
+            middle_start: None,
             anchor_refused: None,
             topmost_refused: false,
             placed_above: None,
@@ -1996,10 +2002,26 @@ impl DesktopAnchor {
                 callback(if buttons.wheel > 0 { -1 } else { 1 });
             }
         }
-        if buttons.middle_down
+        // 桌面分页: the wheel held and dragged left or right turns a page (left = the next
+        // one, as a swipe on a touch screen). Let go without moving: a plain press, the next
+        // page. The pointer is read here rather than from the report, so a remote session
+        // (which reports absolute places) follows the same path.
+        if buttons.middle_down {
+            self.middle_start = Some(window::cursor_pos());
+        }
+        if buttons.middle_up
+            && let Some(start) = self.middle_start.take()
             && let Some(callback) = self.on_desktop_page_flip.as_ref()
         {
-            callback(1);
+            let end = window::cursor_pos();
+            let (dx, dy) = (end.x - start.x, end.y - start.y);
+            let step = if dx.abs() >= MIDDLE_DRAG_PX && dx.abs() > dy.abs() {
+                if dx < 0 { 1 } else { -1 }
+            } else {
+                1
+            };
+            tracing::info!(dx, dy, step, "wheel held and dragged on the desktop");
+            callback(step);
         }
         if buttons.left_down {
             self.quick.seen.presses += 1;

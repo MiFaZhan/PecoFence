@@ -157,6 +157,7 @@ impl FenceWindow {
             pressed: None,
             press_inside: false,
             press_origin: (0, 0),
+            middle_origin: None,
             focus_visible: false,
             win_active: false,
             selection_inactive: Tween::at(1.0, Instant::now()),

@@ -7,6 +7,10 @@ macro_rules! u32_consts {
     };
 }
 
+/// The wheel let go (the middle button). Not in the generated bindings, which only name the
+/// messages something here already used.
+pub const WM_MBUTTONUP: u32 = 0x0208;
+
 macro_rules! isize_consts {
     ($($name:ident),* $(,)?) => {
         $(pub const $name: isize = crate::bindings::$name as isize;)*
