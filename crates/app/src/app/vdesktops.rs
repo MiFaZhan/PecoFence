@@ -115,6 +115,17 @@ impl App {
         self.state.on_current_desktop(fence)
     }
 
+    /// Whether the window of `fence` (its host's, for a tab) belongs on the current page.
+    pub(super) fn on_current_page(&self, fence: FenceId) -> bool {
+        self.state.on_current_page(fence)
+    }
+
+    /// Whether the window of `fence` belongs on screen now: on this virtual desktop and on this
+    /// page.
+    pub(super) fn visible_here(&self, fence: FenceId) -> bool {
+        self.state.visible_here(fence)
+    }
+
     /// Whether the windows of `a` and `b` are ever on screen together: one shows on every
     /// desktop, or they share one.
     pub(super) fn share_a_desktop(&self, a: FenceId, b: FenceId) -> bool {
@@ -152,10 +163,11 @@ impl App {
         })
     }
 
-    /// Hides the windows of fences that belong to other desktops and shows the ones that came
-    /// back, unless quick hide (or 「临时显示 Windows 桌面」) holds them; puts the Task View
-    /// glyph on the windows bound to some desktops. Starts or stops the poll as fences get bound
-    /// or unbound.
+    /// Hides the windows of fences that belong to other desktops, or to another desktop page,
+    /// and shows the ones that came back, unless quick hide (or 「临时显示 Windows 桌面」) holds
+    /// them; puts the Task View glyph on the windows bound to some desktops. Starts or stops the
+    /// poll as fences get bound or unbound. A page switch calls this too: the two reasons share
+    /// the one flag a window is hidden by (`off_desktop`).
     pub(super) fn apply_desktop_visibility(&mut self, reason: &'static str) {
         self.sync_desktop_poll();
         let labels = if self.desktop_poll {
@@ -169,7 +181,7 @@ impl App {
         let mut held = Vec::new();
         for (id, w) in &self.fences {
             w.set_desktop_mark(self.desktop_tip(*id, &labels));
-            let off = !self.on_current_desktop(*id);
+            let off = !self.visible_here(*id);
             if !w.set_off_desktop(off) {
                 continue;
             }

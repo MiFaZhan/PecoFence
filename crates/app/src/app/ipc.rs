@@ -700,6 +700,112 @@ impl App {
         response
     }
 
+    /// `pages.switch`: a page by id, name, part of a name or number; `all` for none; `next` and
+    /// `prev` to flip through them.
+    fn ipc_switch_page(&mut self, page: Option<&str>) -> IpcResult {
+        let spec = page.map(str::trim).filter(|s| !s.is_empty());
+        let target = match spec {
+            None => None,
+            Some(s) if s.eq_ignore_ascii_case("all") || s.eq_ignore_ascii_case("none") => None,
+            Some(s) if s.eq_ignore_ascii_case("next") => return self.ipc_step_page(1),
+            Some(s) if s.eq_ignore_ascii_case("prev") || s.eq_ignore_ascii_case("previous") => {
+                return self.ipc_step_page(-1);
+            }
+            Some(s) => match self.resolve_page_spec(s) {
+                Ok(id) => Some(id),
+                Err(message) => {
+                    return Err(IpcError::invalid_value(
+                        message,
+                        &[
+                            "all",
+                            "next",
+                            "prev",
+                            "<page name, number or id from page list>",
+                        ],
+                    )
+                    .hint("Run `pecofence-cli page list`"));
+                }
+            },
+        };
+        let changed = self.state.config.current_page != target;
+        if !self.switch_page(target.as_deref(), "CLI") {
+            return Err(IpcError::invalid_value(
+                "no such page",
+                &["<page name, number or id from page list>"],
+            )
+            .hint("Run `pecofence-cli page list`"));
+        }
+        Ok(mutation(
+            changed,
+            None,
+            serde_json::to_value(self.pages_dto()).unwrap_or(Value::Null),
+        ))
+    }
+
+    /// `pages.create`: a new page, in the order the user will see them.
+    fn ipc_create_page(&mut self, name: &str) -> IpcResult {
+        let Some(page) = self.state.add_page(name) else {
+            return Err(IpcError::invalid_value(
+                "a page needs a name, and there are at most 16",
+                &["<name>"],
+            ));
+        };
+        // The first page goes on screen at once, so binding fences to it shows something.
+        let first = self.state.config.pages.len() == 1;
+        if first {
+            self.state.switch_page(Some(&page.id));
+        }
+        tracing::info!(page = %page.id, name = %page.name, first, "desktop page created");
+        self.apply_desktop_visibility("page created");
+        self.push_settings_state();
+        Ok(mutation(
+            true,
+            None,
+            serde_json::to_value(self.pages_dto()).unwrap_or(Value::Null),
+        ))
+    }
+
+    /// `pages.delete`: the page goes, and the fences bound to it show everywhere again.
+    fn ipc_delete_page(&mut self, page: &str) -> IpcResult {
+        let id = match self.resolve_page_spec(page) {
+            Ok(id) => id,
+            Err(message) => {
+                return Err(IpcError::invalid_value(message, &["<page from page list>"])
+                    .hint("Run `pecofence-cli page list`"));
+            }
+        };
+        if self.state.delete_page(&id).is_none() {
+            return Err(IpcError::invalid_value(
+                "no such page",
+                &["<page from page list>"],
+            ));
+        }
+        tracing::info!(page = %id, "desktop page deleted");
+        self.apply_desktop_visibility("page deleted");
+        self.push_settings_state();
+        Ok(mutation(
+            true,
+            None,
+            serde_json::to_value(self.pages_dto()).unwrap_or(Value::Null),
+        ))
+    }
+
+    /// `pages.switch next` / `prev`: one page along, wrapping around.
+    fn ipc_step_page(&mut self, delta: isize) -> IpcResult {
+        if !self.step_page(delta, "CLI") {
+            return Err(IpcError::invalid_value(
+                "there is no page to switch to",
+                &["<page from page list>"],
+            )
+            .hint("Create one with `pecofence-cli page create <NAME>`"));
+        }
+        Ok(mutation(
+            true,
+            None,
+            serde_json::to_value(self.pages_dto()).unwrap_or(Value::Null),
+        ))
+    }
+
     fn ipc_dispatch(&mut self, m: &Method) -> IpcResult {
         match m {
             Method::StatusGet => to_json(&self.status_dto()),
@@ -718,6 +824,10 @@ impl App {
                     .collect();
                 to_json(&list)
             }
+            Method::PagesList => to_json(&self.pages_dto()),
+            Method::PagesSwitch { page } => self.ipc_switch_page(page.as_deref()),
+            Method::PagesCreate { name } => self.ipc_create_page(name),
+            Method::PagesDelete { page } => self.ipc_delete_page(page),
             Method::FencesList => {
                 let list: Vec<FenceDto> = self
                     .state
@@ -1821,6 +1931,8 @@ impl App {
                 .map(|p| p.to_string_lossy().into_owned()),
             virtual_desktops: host.virtual_desktops.clone(),
             on_current_desktop: self.on_current_desktop(f.id),
+            pages: host.pages.clone(),
+            on_current_page: self.on_current_page(f.id),
             portal,
             // Only the fence the window currently shows has a measured layout.
             fit: (connected && measure)

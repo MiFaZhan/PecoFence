@@ -98,6 +98,7 @@ pub(super) const FENCE_PROPS: &[&str] = &[
     "smartEverything",
     "smartLimit",
     "virtualDesktops",
+    "pages",
 ];
 
 /// 智能栅栏: one change to a smart fence's search (`fence set` / the settings page).
@@ -233,6 +234,8 @@ pub(super) enum FenceProp {
     /// 在哪个虚拟桌面显示, as given: `all`, `current`, numbers, names or keys (see
     /// `App::resolve_desktop_specs`).
     VirtualDesktops(Vec<String>),
+    /// 桌面分页: the pages it shows on, by name or id; `all` = every page.
+    Pages(Vec<String>),
 }
 
 impl FenceProp {
@@ -557,6 +560,24 @@ pub(super) fn parse_fence_prop(
                 return Err(bad(ALLOWED));
             }
             FenceProp::VirtualDesktops(specs)
+        }
+        "pages" => {
+            const ALLOWED: &[&str] = &["all", "<page names or ids, comma-separated>"];
+            let specs: Vec<String> = match value {
+                serde_json::Value::String(s) => vec![s.clone()],
+                serde_json::Value::Number(n) => vec![n.to_string()],
+                serde_json::Value::Array(a) => a
+                    .iter()
+                    .map(|v| match v {
+                        serde_json::Value::String(s) => Some(s.clone()),
+                        serde_json::Value::Number(n) => Some(n.to_string()),
+                        _ => None,
+                    })
+                    .collect::<Option<_>>()
+                    .ok_or_else(|| bad(ALLOWED))?,
+                _ => return Err(bad(ALLOWED)),
+            };
+            FenceProp::Pages(specs)
         }
         _ => {
             return Err(IpcError::invalid_value(
@@ -1222,6 +1243,29 @@ impl App {
                         false
                     }
                 };
+            }
+            FenceProp::Pages(specs) => {
+                let every = specs
+                    .iter()
+                    .all(|s| s.trim().is_empty() || s.trim().eq_ignore_ascii_case("all"));
+                if every {
+                    return self.set_fence_pages(fence, Vec::new(), "settings or CLI");
+                }
+                let mut ids = Vec::with_capacity(specs.len());
+                for spec in &specs {
+                    match self.resolve_page_spec(spec) {
+                        Ok(id) => {
+                            if !ids.contains(&id) {
+                                ids.push(id);
+                            }
+                        }
+                        Err(error) => {
+                            tracing::warn!(%error, spec = %spec, "pages not set");
+                            return false;
+                        }
+                    }
+                }
+                return self.set_fence_pages(fence, ids, "settings or CLI");
             }
             FenceProp::ScriptInterval(minutes) => {
                 let old = self

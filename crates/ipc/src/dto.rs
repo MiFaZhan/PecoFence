@@ -167,6 +167,31 @@ pub struct ScriptDto {
     pub running: bool,
 }
 
+/// A desktop page (Fences "Pages"): a named set of fences shown together.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "describe", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct PageDto {
+    /// What a fence's `pages` holds.
+    pub id: String,
+    /// Position from 1 (`page switch 2`).
+    pub number: usize,
+    pub name: String,
+    /// Windows bound to it (0: nothing is bound yet).
+    pub fence_count: usize,
+    pub current: bool,
+}
+
+/// Every page, and the one on screen.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "describe", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct PagesDto {
+    pub pages: Vec<PageDto>,
+    /// The page on screen; `null` when there is none, so every fence shows.
+    pub current: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "describe", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -307,6 +332,13 @@ pub struct FenceDto {
     /// Its window shows on the current virtual desktop (false: hidden until a switch there).
     #[serde(default = "super::default_true")]
     pub on_current_desktop: bool,
+    /// The desktop pages (ids, see `pages.list`) its window shows on; empty = every page. A tab
+    /// reports its window's.
+    #[serde(default)]
+    pub pages: Vec<String>,
+    /// Its window shows on the current page (false: hidden until a switch there).
+    #[serde(default = "super::default_true")]
+    pub on_current_page: bool,
     pub portal: Option<PortalDto>,
     /// How the items fit the window; `null` for a tab that is not the one currently shown and
     /// for fences without a window (disconnected monitor).

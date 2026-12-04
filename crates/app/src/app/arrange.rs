@@ -247,7 +247,7 @@ impl App {
         let fences: Vec<(FenceId, clearance::Resting)> = self
             .fences
             .iter()
-            .filter(|(id, w)| !w.is_desktop_arranged() && self.on_current_desktop(**id))
+            .filter(|(id, w)| !w.is_desktop_arranged() && self.visible_here(**id))
             .map(|(id, w)| {
                 // A height animation in flight counts with the height it ends at: at startup an
                 // open fence fitted to the gap above the fence below (`rooms_without_push`)
@@ -385,9 +385,7 @@ impl App {
     fn gap_obstacles(&self, held: &[HWND]) -> Vec<(FenceId, RECT)> {
         (self.fences.iter())
             .filter(|(fid, o)| {
-                !o.is_desktop_arranged()
-                    && !held.contains(&o.hwnd())
-                    && self.on_current_desktop(**fid)
+                !o.is_desktop_arranged() && !held.contains(&o.hwnd()) && self.visible_here(**fid)
             })
             .map(|(&fid, o)| (fid, o.rect()))
             .collect()

@@ -1551,7 +1551,7 @@ impl App {
                 .enumerate()
                 .filter(|(_, o)| o.id != host && o.tool.is_none())
                 // A window of another virtual desktop is not on screen to merge into.
-                .filter(|(_, o)| self.on_current_desktop(o.id))
+                .filter(|(_, o)| self.visible_here(o.id))
                 .filter(|(_, o)| {
                     !self
                         .fences

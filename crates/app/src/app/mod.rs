@@ -80,6 +80,7 @@ mod menu_frames;
 mod menus;
 mod migrate;
 mod motion;
+mod pages;
 mod peek;
 mod plugins;
 mod portals;

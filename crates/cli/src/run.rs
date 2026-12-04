@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 
 use crate::cli::split_set_args;
 use crate::cli::{
-    BackupCmd, Command, ConfigCmd, FenceCmd, ItemCmd, MonitorCmd, PeekCmd, RuleAddArgs, RuleCmd,
-    SettingsCmd, SmartArgs, SnapshotCmd, VirtualDesktopCmd, WindowsDesktopCmd,
+    BackupCmd, Command, ConfigCmd, FenceCmd, ItemCmd, MonitorCmd, PageCmd, PeekCmd, RuleAddArgs,
+    RuleCmd, SettingsCmd, SmartArgs, SnapshotCmd, VirtualDesktopCmd, WindowsDesktopCmd,
 };
 use crate::output::{Reply, Style};
 use crate::{client, describe, local, output};
@@ -80,6 +80,12 @@ pub fn run(ctx: &Ctx, command: Command) -> Result<Reply, IpcError> {
         Command::VirtualDesktop {
             cmd: VirtualDesktopCmd::List,
         } => ctx.call(Method::VirtualDesktopsList),
+        Command::Page { cmd } => match cmd {
+            PageCmd::List => ctx.call(Method::PagesList),
+            PageCmd::Switch { page } => ctx.call(Method::PagesSwitch { page: Some(page) }),
+            PageCmd::Create { name } => ctx.call(Method::PagesCreate { name }),
+            PageCmd::Delete { page } => ctx.call(Method::PagesDelete { page }),
+        },
         Command::Describe { schema } => describe::run(schema.as_deref()).map(Reply::new),
         Command::Skill => {
             // Verbatim text, not JSON: the file is meant to be redirected into a skills folder.

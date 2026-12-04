@@ -55,6 +55,12 @@ pub enum Command {
         #[command(subcommand)]
         cmd: VirtualDesktopCmd,
     },
+    /// Desktop pages (Fences "Pages"): a named set of fences, one set on screen at a time
+    #[command(name = "page")]
+    Page {
+        #[command(subcommand)]
+        cmd: PageCmd,
+    },
     /// Machine-readable catalog of commands, exit codes and JSON Schemas (works offline)
     #[command(after_help = "Example: pecofence-cli describe --schema Settings")]
     Describe {
@@ -158,6 +164,32 @@ pub enum VirtualDesktopCmd {
     /// Virtual desktops in Task View order with id, number, name and which one is current
     #[command(after_help = "Example: pecofence-cli virtual-desktop list")]
     List,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum PageCmd {
+    /// Pages in the order they were made, with the one on screen
+    #[command(after_help = "Example: pecofence-cli page list")]
+    List,
+    /// Put a page on screen: a name, a number from `page list` or an id; `next` / `prev` flip
+    /// through them; `all` shows every fence again
+    #[command(after_help = "Example: pecofence-cli page switch Work")]
+    Switch {
+        #[arg(help = "page name, number or id; next / prev; all for no page")]
+        page: String,
+    },
+    /// A new page
+    #[command(after_help = "Example: pecofence-cli page create Games")]
+    Create {
+        #[arg(help = "name of the page")]
+        name: String,
+    },
+    /// Delete a page; the fences bound to it show on every page again
+    #[command(after_help = "Example: pecofence-cli page delete Games")]
+    Delete {
+        #[arg(help = "page name, number or id")]
+        page: String,
+    },
 }
 
 #[derive(Subcommand, Debug)]

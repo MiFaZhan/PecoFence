@@ -409,7 +409,7 @@ impl App {
             .fences
             .iter()
             .filter(|(host, w)| {
-                self.on_current_desktop(**host)
+                self.visible_here(**host)
                     && pecofence_platform::desktop::is_visible(w.hwnd())
                     && on_wa(w.rect())
                     && self.state.fence(**host).is_some_and(|f| !f.locked)

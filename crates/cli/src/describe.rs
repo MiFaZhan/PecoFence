@@ -46,6 +46,30 @@ pub const COMMANDS: &[Entry] = &[
         "pecofence-cli virtual-desktop list"
     ),
     entry!(
+        "page list",
+        Some("pages.list"),
+        "Desktop pages (Fences Pages) in order: id, number, name, fenceCount, current; plus current",
+        "pecofence-cli page list"
+    ),
+    entry!(
+        "page switch",
+        Some("pages.switch"),
+        "Put a page on screen by name, number or id; next / prev flip; all shows every fence",
+        "pecofence-cli page switch Work"
+    ),
+    entry!(
+        "page create",
+        Some("pages.create"),
+        "A new desktop page",
+        "pecofence-cli page create Games"
+    ),
+    entry!(
+        "page delete",
+        Some("pages.delete"),
+        "Delete a desktop page; its fences show on every page again",
+        "pecofence-cli page delete Games"
+    ),
+    entry!(
         "describe",
         None,
         "This catalog; --schema <Name> prints a JSON Schema (offline)",

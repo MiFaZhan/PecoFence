@@ -137,7 +137,7 @@ impl App {
                 Ok(w) => {
                     w.set_tabs(tabs, active);
                     // A fence of another virtual desktop is created hidden and stays so.
-                    w.set_off_desktop(!self.on_current_desktop(fence.id));
+                    w.set_off_desktop(!self.visible_here(fence.id));
                     self.fences.insert(fence.id, w);
                     self.apply_fence_view(fence.id);
                 }
@@ -580,7 +580,7 @@ impl App {
         let covered: Vec<RECT> = self
             .fences
             .iter()
-            .filter(|(fid, _)| **fid != id && self.on_current_desktop(**fid))
+            .filter(|(fid, _)| **fid != id && self.visible_here(**fid))
             .map(|(_, o)| {
                 let r = o.resting_rect();
                 let hwnd = o.hwnd();

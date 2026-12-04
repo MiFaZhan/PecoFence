@@ -84,6 +84,14 @@ pub struct Config {
     /// PecoFence does not run, or the file moves to another PC (see [`crate::vdesk`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub virtual_desktops: Vec<crate::vdesk::DesktopRef>,
+    /// Desktop pages (Fences "Pages"): a named set of fences the desktop shows as one page.
+    /// Empty: the feature is off and every fence shows, as it does without this field.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages: Vec<crate::page::Page>,
+    /// The page on screen (`Config.pages` id); `None` shows every fence, as a file without
+    /// pages does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_page: Option<String>,
 }
 
 impl Default for Config {
@@ -102,6 +110,8 @@ impl Default for Config {
             scripts: HashMap::new(),
             search_history: Default::default(),
             virtual_desktops: Vec::new(),
+            pages: Vec::new(),
+            current_page: None,
         }
     }
 }
@@ -1442,6 +1452,10 @@ pub struct Fence {
     /// the registry (`{GUID}`); empty = every desktop. A window with tabs follows its host's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub virtual_desktops: Vec<String>,
+    /// The desktop pages it shows on (Fences "Pages"), as `Config.pages` ids; empty = every
+    /// page. A window with tabs follows its host's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages: Vec<String>,
     /// View and sort order of the folders it showed that differ from its own, the one shown
     /// last at the end, at most [`Fence::MAX_FOLDER_VIEWS`] (see `show_folder_view`). `view`
     /// is always what the fence shows now.
@@ -1480,6 +1494,7 @@ impl Fence {
             tool: None,
             smart: None,
             virtual_desktops: Vec::new(),
+            pages: Vec::new(),
             folder_views: Vec::new(),
             items: Vec::new(),
         }
@@ -1550,6 +1565,12 @@ impl Fence {
         listed: &[crate::vdesk::DesktopRef],
     ) -> bool {
         crate::vdesk::shows_on(&self.virtual_desktops, current, listed)
+    }
+
+    /// Whether it shows on the desktop page `current` (`None`: there is no current page, so
+    /// every fence shows), given the pages that exist (`listed`, see [`crate::page::shows_on`]).
+    pub fn shows_on_page(&self, current: Option<&str>, listed: &[crate::page::Page]) -> bool {
+        crate::page::shows_on(&self.pages, current, listed)
     }
 
     /// Whether routed or dropped desktop items can live in this fence: not in a folder portal
@@ -2123,6 +2144,26 @@ pub fn last_shown(layouts: &[Layout]) -> Option<usize> {
 }
 
 impl Config {
+    /// At most this many desktop pages (Fences "Pages"): a page is a whole desktop, so the menu
+    /// that lists them stays short.
+    pub const MAX_PAGES: usize = 16;
+
+    /// 桌面分页 is in use: there is a page, or some fence of a monitor layout or of a snapshot is
+    /// bound to one.
+    pub fn uses_pages(&self) -> bool {
+        let bound = |layouts: &[Layout]| {
+            layouts
+                .iter()
+                .any(|l| l.fences.iter().any(|f| !f.pages.is_empty()))
+        };
+        !self.pages.is_empty()
+            || bound(&self.layouts)
+            || self
+                .snapshots
+                .iter()
+                .any(|s| s.layouts.iter().any(|l| bound(std::slice::from_ref(l))))
+    }
+
     /// 在哪个虚拟桌面显示 is in use: some fence of a monitor layout or of a snapshot is bound to
     /// virtual desktops, or 「每个虚拟桌面各用一套栅栏」 is on. Only then is `virtual_desktops`
     /// (the desktops and their Task View names) kept in the file.

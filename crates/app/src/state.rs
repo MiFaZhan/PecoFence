@@ -3140,6 +3140,122 @@ impl AppState {
         })
     }
 
+    /// Whether the window of `fence` (its host's, for a tab) shows on the current desktop page
+    /// (Fences "Pages").
+    pub fn on_current_page(&self, fence: FenceId) -> bool {
+        self.fence(self.host_of(fence)).is_none_or(|f| {
+            f.shows_on_page(self.config.current_page.as_deref(), &self.config.pages)
+        })
+    }
+
+    /// Whether the window of `fence` is on screen now: on this virtual desktop and on this page.
+    pub fn visible_here(&self, fence: FenceId) -> bool {
+        self.on_current_desktop(fence) && self.on_current_page(fence)
+    }
+
+    /// A new page called `name` (`None`: the name is empty or there are already
+    /// [`Config::MAX_PAGES`] of them).
+    pub fn add_page(&mut self, name: &str) -> Option<pecofence_core::page::Page> {
+        let name = name.trim();
+        if name.is_empty() || self.config.pages.len() >= Config::MAX_PAGES {
+            return None;
+        }
+        let page = pecofence_core::page::Page::new(name);
+        self.config.pages.push(page.clone());
+        self.dirty = true;
+        Some(page)
+    }
+
+    /// Rename the page `id` (`false`: no such page, or the name is empty).
+    pub fn rename_page(&mut self, id: &str, name: &str) -> bool {
+        let name = name.trim();
+        if name.is_empty() {
+            return false;
+        }
+        match self
+            .config
+            .pages
+            .iter_mut()
+            .find(|p| p.id.eq_ignore_ascii_case(id))
+        {
+            Some(p) => {
+                p.name = name.to_string();
+                self.dirty = true;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Delete the page `id`: the fences bound to it let go of it, and one left bound to no page
+    /// shows everywhere again (as a fence from a snapshot whose page is gone does). Returns the
+    /// current page after the change; `None` when there is no such page.
+    pub fn delete_page(&mut self, id: &str) -> Option<Option<String>> {
+        let index = self
+            .config
+            .pages
+            .iter()
+            .position(|p| p.id.eq_ignore_ascii_case(id))?;
+        self.config.pages.remove(index);
+        for layout in &mut self.config.layouts {
+            for fence in &mut layout.fences {
+                fence.pages.retain(|p| !p.eq_ignore_ascii_case(id));
+            }
+        }
+        let was_current = self
+            .config
+            .current_page
+            .as_deref()
+            .is_some_and(|c| c.eq_ignore_ascii_case(id));
+        if was_current {
+            self.config.current_page = if self.config.pages.is_empty() {
+                None
+            } else {
+                self.config
+                    .pages
+                    .get(index.min(self.config.pages.len() - 1))
+                    .map(|p| p.id.clone())
+            };
+        }
+        self.dirty = true;
+        Some(self.config.current_page.clone())
+    }
+
+    /// Put the page `id` on screen (`None`: no page at all, so every fence shows again). False
+    /// when no such page exists.
+    pub fn switch_page(&mut self, id: Option<&str>) -> bool {
+        let next = match id {
+            None => None,
+            Some(id) => match self
+                .config
+                .pages
+                .iter()
+                .find(|p| p.id.eq_ignore_ascii_case(id))
+            {
+                Some(p) => Some(p.id.clone()),
+                None => return false,
+            },
+        };
+        if self.config.current_page != next {
+            self.config.current_page = next;
+            self.dirty = true;
+        }
+        true
+    }
+
+    /// The pages the window of `id` shows on: its host and every tab of it (empty: every page),
+    /// so a tab split out later keeps the window's choice.
+    pub fn set_fence_pages(&mut self, id: FenceId, pages: Vec<String>) {
+        for tab in self.tabs_of(self.host_of(id)) {
+            if let Some(f) = self.fence_mut(tab)
+                && f.pages != pages
+            {
+                f.pages = pages.clone();
+                self.dirty = true;
+            }
+        }
+    }
+
     /// 在哪个虚拟桌面显示, for the window of `id`: its host and every tab of it (empty: every
     /// desktop), so a tab split out later keeps the window's choice.
     pub fn set_virtual_desktops(&mut self, id: FenceId, desktops: Vec<String>) {

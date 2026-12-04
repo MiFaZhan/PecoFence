@@ -91,6 +91,21 @@ pub enum Method {
     /// `id`). Result: `[VirtualDesktopDto]`.
     #[serde(rename = "virtualDesktops.list")]
     VirtualDesktopsList,
+    /// Desktop pages (Fences "Pages") in the order the user arranged them (a fence's `pages`
+    /// names them by `id`). Result: [`PagesDto`].
+    #[serde(rename = "pages.list")]
+    PagesList,
+    /// Put a page on screen: `page` is a name, a number from `pages.list` or an id; omitted =
+    /// no page at all, so every fence shows. Result: [`PagesDto`].
+    #[serde(rename = "pages.switch")]
+    PagesSwitch { page: Option<String> },
+    /// A new page. Result: [`PagesDto`].
+    #[serde(rename = "pages.create")]
+    PagesCreate { name: String },
+    /// Delete a page (a name, a number or an id): the fences bound to it let go of it. Result:
+    /// [`PagesDto`].
+    #[serde(rename = "pages.delete")]
+    PagesDelete { page: String },
     /// Fences of the active layout (the current monitor set). Result: `[FenceDto]`.
     #[serde(rename = "fences.list")]
     FencesList,
@@ -408,6 +423,7 @@ impl Method {
             Method::StatusGet
                 | Method::MonitorsList
                 | Method::VirtualDesktopsList
+                | Method::PagesList
                 | Method::FencesList
                 | Method::FencesGet { .. }
                 | Method::ItemsList { .. }
@@ -653,6 +669,7 @@ mod tests {
             Method::StatusGet,
             Method::MonitorsList,
             Method::VirtualDesktopsList,
+            Method::PagesList,
             Method::FencesList,
             Method::FencesGet {
                 fence: "Work".into(),
