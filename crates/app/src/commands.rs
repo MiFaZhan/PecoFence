@@ -644,6 +644,8 @@ pub enum Command {
     },
     /// Peek hotkey: float all fences above the current windows (again = end).
     TogglePeek,
+    /// 桌面分页: the wheel or the wheel button on the bare desktop, −1 / +1 page.
+    PageFlip(isize),
     /// End the peek; the reason (a fixed text) goes to the log.
     EndPeek(&'static str),
     /// A file drag out of a fence started: during a Peek the dimmer fades away while it runs.

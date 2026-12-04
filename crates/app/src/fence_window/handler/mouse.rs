@@ -99,6 +99,21 @@ pub(super) fn on_setcursor(
     plain()
 }
 
+/// 桌面分页: the wheel pressed on a fence flips to the next page (the desktop's own wheel
+/// does it on the bare desktop). Nothing happens when there is no page at all: the App
+/// decides, and a plain click on a middle button stays free.
+pub(super) fn on_mbuttondown(
+    h: &HandlerCtx,
+    _hwnd: HWND,
+    _wparam: usize,
+    _lparam: isize,
+) -> Option<isize> {
+    if let Some(v) = h.view.borrow_mut().as_mut() {
+        v.queue.push(crate::commands::Command::PageFlip(1));
+    }
+    Some(0)
+}
+
 pub(super) fn on_mouseleave(
     h: &HandlerCtx,
     hwnd: HWND,

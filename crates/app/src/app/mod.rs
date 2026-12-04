@@ -774,6 +774,8 @@ pub struct App {
     windows_desktop_hotkey: Option<Hotkey>,
     /// 桌面分页: the shortcuts registered now, by `WM_HOTKEY` id.
     page_hotkeys: std::collections::HashMap<i32, Hotkey>,
+    /// 桌面分页: when the wheel last turned a page, so one notch flips one page.
+    last_page_gesture: Option<Instant>,
     /// The chosen shortcut last found taken, so a lasting conflict is told once.
     windows_desktop_hotkey_taken: Option<Hotkey>,
     /// Items put on the clipboard with 剪切 (drawn dimmed) and the clipboard sequence number at
@@ -2552,6 +2554,7 @@ impl App {
             vd_poll_only: false,
             windows_desktop_hotkey: None,
             page_hotkeys: std::collections::HashMap::new(),
+            last_page_gesture: None,
             windows_desktop_hotkey_taken: None,
             desktop_unavailable: false,
             lnk_held: HashMap::new(),
@@ -2641,6 +2644,10 @@ impl App {
                 );
             }));
             // A live wallpaper's backdrop catches up with what the desktop shows now.
+            let flip_queue = app.queue.clone();
+            a.on_desktop_page_flip = Some(Box::new(move |delta| {
+                flip_queue.push(Command::PageFlip(delta))
+            }));
             a.on_desktop_front = Some(Box::new(move || {
                 window::post_message(
                     HWND(control_hwnd as *mut core::ffi::c_void),
@@ -4026,6 +4033,7 @@ impl App {
             } => self.delete_items(fence, &items, permanent),
             Command::DeviceLost => self.recover_device(),
             Command::TogglePeek => self.toggle_peek(),
+            Command::PageFlip(delta) => self.page_gesture(delta),
             Command::EndPeek(reason) => self.end_peek(reason),
             Command::PeekDragStarted => self.peek_drag(true),
             Command::DragOverDesktop { pt } => {

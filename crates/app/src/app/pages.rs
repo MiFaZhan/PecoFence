@@ -203,3 +203,26 @@ impl App {
         }
     }
 }
+
+impl App {
+    /// 桌面分页: the wheel turned, or the wheel was pressed, on the bare desktop. One flip per
+    /// [`PAGE_GESTURE_GAP`]: a free-spinning mouse sends many reports for one flick, and the
+    /// fences take a quarter of a second to come and go.
+    pub(super) fn page_gesture(&mut self, delta: isize) {
+        let now = std::time::Instant::now();
+        if let Some(last) = self.last_page_gesture
+            && now.duration_since(last) < PAGE_GESTURE_GAP
+        {
+            return;
+        }
+        if self.state.config.pages.is_empty() {
+            return;
+        }
+        self.last_page_gesture = Some(now);
+        tracing::info!(delta, "desktop page flipped from the desktop");
+        self.step_page(delta, "hotkey");
+    }
+}
+
+/// The least time between two flips of the desktop's wheel ([`App::page_gesture`]).
+const PAGE_GESTURE_GAP: std::time::Duration = std::time::Duration::from_millis(300);

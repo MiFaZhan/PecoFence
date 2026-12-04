@@ -448,6 +448,9 @@ pub struct DesktopAnchor {
     /// The desktop came to the front: clicked, or shown with Win+D (which Windows 10 does not
     /// always report as a foreground change).
     pub on_desktop_front: Option<Box<dyn Fn()>>,
+    /// 桌面分页: the wheel turned or the wheel was pressed on the bare desktop, with how far to
+    /// go (−1 the page before, +1 the page after).
+    pub on_desktop_page_flip: Option<Box<dyn Fn(isize)>>,
     /// The last refused placement above the host (window above it, HRESULT), logged once until
     /// the cause changes or the placement works again.
     anchor_refused: Option<(isize, i32)>,
@@ -680,6 +683,7 @@ impl DesktopAnchor {
             on_peek_interrupted: None,
             on_foreground_changed: None,
             on_desktop_front: None,
+            on_desktop_page_flip: None,
             anchor_refused: None,
             topmost_refused: false,
             placed_above: None,
@@ -1984,6 +1988,19 @@ impl DesktopAnchor {
             }
             return;
         };
+        if buttons.wheel != 0 {
+            // 桌面分页: the wheel on the bare desktop flips a page. The hook only lives while
+            // the desktop is in front, so a fence under the pointer keeps its own wheel (图标
+            // 大小 with Ctrl), and another program's window never reaches this.
+            if let Some(callback) = self.on_desktop_page_flip.as_ref() {
+                callback(if buttons.wheel > 0 { -1 } else { 1 });
+            }
+        }
+        if buttons.middle_down
+            && let Some(callback) = self.on_desktop_page_flip.as_ref()
+        {
+            callback(1);
+        }
         if buttons.left_down {
             self.quick.seen.presses += 1;
         }

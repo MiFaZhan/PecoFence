@@ -10,6 +10,12 @@ pub struct MouseButtons {
     pub left_down: bool,
     pub left_up: bool,
     pub right_up: bool,
+    /// The wheel's turn in this report: positive away from the user (up), negative towards
+    /// them, 0 for a report without a turn. One report per notch on most mice; a free-spinning
+    /// wheel sends many.
+    pub wheel: i32,
+    /// The wheel pressed down (the middle button).
+    pub middle_down: bool,
     /// Where the report puts the pointer (screen px), when the report says so itself: a
     /// remote session, a tablet or injected input gives a place on the screen. A mouse says
     /// how far it moved, and Windows works out the place after it has handed out the report.
@@ -110,10 +116,22 @@ pub fn mouse_buttons_from_wm_input(lparam: isize) -> Option<MouseButtons> {
             RI_MOUSE_RIGHT_BUTTON_UP,
         )
     };
+    // The wheel's turn, and the middle button, live in the same low word as the buttons; the
+    // turn's amount is the high word, a signed short.
+    const RI_MOUSE_WHEEL: u32 = 0x0400;
+    const RI_MOUSE_MIDDLE_BUTTON_DOWN: u32 = 0x0010;
+    let buttons = unsafe { mouse.Anonymous.ulButtons };
+    let wheel = if flags & RI_MOUSE_WHEEL != 0 {
+        ((buttons >> 16) as u16 as i16) as i32
+    } else {
+        0
+    };
     Some(MouseButtons {
         left_down: flags & down as u32 != 0,
         left_up: flags & up as u32 != 0,
         right_up: flags & menu_up as u32 != 0,
+        wheel,
+        middle_down: flags & RI_MOUSE_MIDDLE_BUTTON_DOWN != 0,
         moved_to,
     })
 }
