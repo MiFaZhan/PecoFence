@@ -283,6 +283,19 @@ impl App {
                 bottom: home.bottom,
             };
             travel = width;
+            // 像桌面一样排列 lays its own window out (the loose icons), and a glide is
+            // refused for it: it hides and shows with the page instead, so the icons of the
+            // desktop are part of the page like everything else.
+            if w.is_desktop_arranged() {
+                if !w.set_off_desktop(!now) {
+                    continue;
+                }
+                if now {
+                    w.show(false);
+                }
+                moved += 1;
+                continue;
+            }
             if now {
                 // Standing off the monitor from the flip before: bring it in from that edge.
                 w.restore_geometry(away, fence.rolled_up, self.state.fence_expanded_px(&fence));
