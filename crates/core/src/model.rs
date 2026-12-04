@@ -302,6 +302,13 @@ pub struct Settings {
     /// shortcut is ignored the same way.
     #[serde(default)]
     pub windows_desktop_hotkey: Option<String>,
+    /// 桌面分页: the shortcut that shows the previous page, written like `windowsDesktopHotkey`.
+    /// `null` = no shortcut. Ctrl+Alt+Left by default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages_prev_hotkey: Option<String>,
+    /// 桌面分页: the next page. Ctrl+Alt+Right by default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages_next_hotkey: Option<String>,
     #[serde(default)]
     pub icons: IconSettings,
     /// The user's Desktop folder as last seen, so a moved desktop (OneDrive, another drive) can
@@ -513,10 +520,24 @@ impl PeekSettings {
 impl Settings {
     /// The 「临时显示 Windows 桌面」 shortcut, when `windowsDesktopHotkey` holds a usable one.
     pub fn windows_desktop_hotkey(&self) -> Option<crate::hotkey::Hotkey> {
-        self.windows_desktop_hotkey
-            .as_deref()
-            .and_then(|t| crate::hotkey::Hotkey::parse(t).and_then(|h| h.check()).ok())
+        parse_setting_hotkey(&self.windows_desktop_hotkey)
     }
+
+    /// 桌面分页: the shortcut that shows the previous page, when the setting holds a usable one.
+    pub fn pages_prev_hotkey(&self) -> Option<crate::hotkey::Hotkey> {
+        parse_setting_hotkey(&self.pages_prev_hotkey)
+    }
+
+    /// 桌面分页: the shortcut for the next page.
+    pub fn pages_next_hotkey(&self) -> Option<crate::hotkey::Hotkey> {
+        parse_setting_hotkey(&self.pages_next_hotkey)
+    }
+}
+
+/// A shortcut setting: the combination it names, when that is one PecoFence can register.
+fn parse_setting_hotkey(text: &Option<String>) -> Option<crate::hotkey::Hotkey> {
+    text.as_deref()
+        .and_then(|t| crate::hotkey::Hotkey::parse(t).and_then(|h| h.check()).ok())
 }
 
 /// The shortcuts versions up to 0.2.0 offered. Fences uses Win+Space, but Windows 10 and 11
@@ -591,6 +612,8 @@ impl Default for Settings {
             telemetry: false,
             peek: PeekSettings::default(),
             windows_desktop_hotkey: None,
+            pages_prev_hotkey: Some("Ctrl+Alt+Left".to_string()),
+            pages_next_hotkey: Some("Ctrl+Alt+Right".to_string()),
             icons: IconSettings::default(),
             desktop_path: None,
             tools: ToolSettings::default(),

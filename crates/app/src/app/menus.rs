@@ -24,6 +24,11 @@ const CMD_NEW_TOOL: u32 = 20;
 const CMD_SHOW_FOLDER: u32 = 11;
 /// The tray's 新建智能栅栏…: the smart fence editor for a new fence.
 const CMD_NEW_SMART: u32 = 30;
+/// 桌面分页: 上一页 / 下一页 in the tray menu, and one entry per page from `CMD_PAGE_BASE`.
+const CMD_PAGE_PREV: u32 = 33;
+const CMD_PAGE_NEXT: u32 = 34;
+const CMD_PAGE_NONE: u32 = 35;
+const CMD_PAGE_BASE: u32 = 400;
 /// 「更新到 0.3.3」 while a newer version is known.
 const CMD_UPDATE: u32 = 31;
 /// 「恢复右键菜单里的 Windows 菜单项」, while they are off after a crash in a menu extension.
@@ -200,6 +205,10 @@ const CMD_FENCE_SHOW_FOLDER: u32 = 390;
 const CMD_FENCE_VD_ALL: u32 = 1960;
 const CMD_FENCE_VD_BASE: u32 = 1961;
 const VD_MENU_MAX: usize = 39;
+/// 桌面分页 ▸ every page it shows on (base + index in `Config.pages`), 所有页, 新建页….
+const CMD_FENCE_PAGE_ALL: u32 = 1940;
+const CMD_FENCE_PAGE_BASE: u32 = 1941;
+const CMD_FENCE_PAGE_NEW: u32 = 1958;
 /// "合并到 ▸ <host>" entries: base + index into `host_fences()`.
 const CMD_TAB_ATTACH_BASE: u32 = 2000;
 // The open-ended BASE ranges must not swallow neighbouring fixed ids (a 400 base once
@@ -210,6 +219,10 @@ const _: () = assert!(
 const _: () = assert!(
     CMD_FENCE_SCRIPT_INTERVAL_BASE + 10 < CMD_FENCE_VD_ALL
         && CMD_FENCE_VD_BASE + VD_MENU_MAX as u32 <= CMD_TAB_ATTACH_BASE
+);
+const _: () = assert!(
+    CMD_FENCE_PAGE_BASE + (pecofence_core::Config::MAX_PAGES as u32) <= CMD_FENCE_PAGE_NEW
+        && CMD_FENCE_PAGE_NEW < CMD_FENCE_VD_ALL
 );
 
 /// Segoe Fluent Icons glyphs beside the tray, fence and icon menu items (`PopupMenu::icon`).
@@ -416,6 +429,7 @@ impl App {
             false,
         )
         .icon(glyph::MONITOR)
+        .submenu(&self.pages_menu_text(), self.pages_submenu())
         // Three groups: what shows, what is made new, what acts on all fences.
         .separator()
         .item(
@@ -532,6 +546,20 @@ impl App {
         match cmd {
             CMD_TOGGLE_FENCES => self.toggle_all_fences("tray menu"),
             CMD_WINDOWS_DESKTOP => self.set_windows_desktop(!self.windows_desktop, "tray menu"),
+            CMD_PAGE_PREV => {
+                self.step_page(-1, "tray menu");
+            }
+            CMD_PAGE_NEXT => {
+                self.step_page(1, "tray menu");
+            }
+            c if (CMD_PAGE_BASE..CMD_PAGE_BASE + pecofence_core::Config::MAX_PAGES as u32)
+                .contains(&c) =>
+            {
+                let index = (c - CMD_PAGE_BASE) as usize;
+                if let Some(id) = self.state.config.pages.get(index).map(|p| p.id.clone()) {
+                    self.switch_page(Some(&id), "tray menu");
+                }
+            }
             CMD_PEEK => self.queue.push(Command::TogglePeek),
             CMD_NEW_FENCE => self.queue.push(Command::NewFence { x, y: y - 300 }),
             CMD_NEW_NOTE => self.new_plugin_fence("notes", x, y - 300),
@@ -1670,6 +1698,36 @@ impl App {
             menu.submenu(pecofence_core::i18n::text("在哪个虚拟桌面显示"), vd_menu)
                 .icon(glyph::TASK_VIEW);
         }
+        // 桌面分页: every page this window shows on (a check mark), 所有页, 新建页….
+        {
+            let pages = self.state.config.pages.clone();
+            let page_menu = PopupMenu::new();
+            page_menu
+                .item(
+                    CMD_FENCE_PAGE_ALL,
+                    pecofence_core::i18n::text("所有页"),
+                    h.pages.is_empty(),
+                    false,
+                )
+                .separator();
+            for (i, page) in pages.iter().enumerate() {
+                let on = h.pages.iter().any(|p| p.eq_ignore_ascii_case(&page.id));
+                page_menu.item(CMD_FENCE_PAGE_BASE + i as u32, &page.name, on, false);
+            }
+            if !pages.is_empty() {
+                page_menu.separator();
+            }
+            page_menu
+                .item(
+                    CMD_FENCE_PAGE_NEW,
+                    pecofence_core::i18n::text("新建页，并把栅栏放进去"),
+                    false,
+                    false,
+                )
+                .icon(glyph::ADD);
+            menu.submenu(pecofence_core::i18n::text("桌面分页"), page_menu)
+                .icon(glyph::TASK_VIEW);
+        }
         menu.item(
             CMD_FENCE_OPTIONS,
             pecofence_core::i18n::text("栅栏选项…"),
@@ -1937,6 +1995,46 @@ impl App {
             CMD_FENCE_VD_ALL => {
                 self.set_fence_desktops(host, Vec::new(), "fence menu");
             }
+            CMD_FENCE_PAGE_ALL => {
+                self.set_fence_pages(fence, Vec::new(), "fence menu");
+            }
+            c if (CMD_FENCE_PAGE_BASE
+                ..CMD_FENCE_PAGE_BASE + pecofence_core::Config::MAX_PAGES as u32)
+                .contains(&c) =>
+            {
+                let index = (c - CMD_FENCE_PAGE_BASE) as usize;
+                if let Some(page) = self.state.config.pages.get(index).map(|p| p.id.clone()) {
+                    let mut pages = h.pages.clone();
+                    match pages.iter().position(|p| p.eq_ignore_ascii_case(&page)) {
+                        Some(pos) => {
+                            pages.remove(pos);
+                        }
+                        None => pages.push(page),
+                    }
+                    self.set_fence_pages(fence, pages, "fence menu");
+                }
+            }
+            CMD_FENCE_PAGE_NEW => {
+                let name = pecofence_core::i18n::format(
+                    "页 {0}",
+                    &[(self.state.config.pages.len() + 1).to_string()],
+                );
+                if let Some(page) = self.state.add_page(&name) {
+                    let mut pages = h.pages.clone();
+                    if !pages.iter().any(|p| p.eq_ignore_ascii_case(&page.id)) {
+                        pages.push(page.id.clone());
+                    }
+                    self.set_fence_pages(fence, pages, "fence menu");
+                    self.refresh_fence(fence);
+                    if let Some(t) = &self.tray {
+                        let text = pecofence_core::i18n::format(
+                            "已新建「{0}」并放进这个栅栏",
+                            std::slice::from_ref(&page.name),
+                        );
+                        t.show_info("PecoFence", &text, false);
+                    }
+                }
+            }
             c if (CMD_FENCE_VD_BASE..CMD_FENCE_VD_BASE + desktops.len() as u32).contains(&c) => {
                 let key = desktops[(c - CMD_FENCE_VD_BASE) as usize].0.clone();
                 self.set_fence_desktops(host, vec![key], "fence menu");
@@ -2106,5 +2204,65 @@ mod tests {
                 pecofence_platform::fonts::icon_face()
             );
         }
+    }
+}
+
+impl App {
+    /// The label of the tray's 桌面分页 entry: the page on screen, when there is one.
+    fn pages_menu_text(&self) -> String {
+        let current = self
+            .state
+            .config
+            .current_page
+            .as_deref()
+            .and_then(|id| {
+                self.state
+                    .config
+                    .pages
+                    .iter()
+                    .find(|p| p.id.eq_ignore_ascii_case(id))
+            })
+            .map(|p| p.name.clone());
+        match current {
+            Some(name) => pecofence_core::i18n::format("桌面分页：{0}", &[name]),
+            None => pecofence_core::i18n::text("桌面分页").to_string(),
+        }
+    }
+
+    /// 桌面分页 in the tray menu: 上一页 / 下一页, then every page with the one on screen marked
+    /// (a radio dot). With no page yet the entry only says how to make one.
+    fn pages_submenu(&self) -> PopupMenu {
+        let sub = PopupMenu::new();
+        if self.state.config.pages.is_empty() {
+            sub.item(
+                CMD_PAGE_NONE,
+                pecofence_core::i18n::text("还没有页（用 pecofence-cli page create 名字 建一个）"),
+                false,
+                true,
+            );
+            return sub;
+        }
+        sub.item(
+            CMD_PAGE_PREV,
+            pecofence_core::i18n::text("上一页"),
+            false,
+            false,
+        )
+        .item(
+            CMD_PAGE_NEXT,
+            pecofence_core::i18n::text("下一页"),
+            false,
+            false,
+        )
+        .separator();
+        let current = self.state.config.current_page.clone();
+        for (i, page) in self.state.config.pages.iter().enumerate() {
+            let checked = current
+                .as_deref()
+                .is_some_and(|c| c.eq_ignore_ascii_case(&page.id));
+            sub.item(CMD_PAGE_BASE + i as u32, &page.name, checked, false)
+                .radio();
+        }
+        sub
     }
 }

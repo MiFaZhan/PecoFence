@@ -21,6 +21,33 @@ impl App {
         tracing::info!(?before, ?after, reason, "desktop page switched");
         self.apply_desktop_visibility(reason);
         self.push_settings_state();
+        // The fences simply change: say which page came up, so a flip with the hotkey is not a
+        // guess. The CLI gets the answer in its reply instead.
+        if reason == "hotkey"
+            && let Some(page) = after.as_deref().and_then(|id| {
+                self.state
+                    .config
+                    .pages
+                    .iter()
+                    .find(|p| p.id.eq_ignore_ascii_case(id))
+            })
+            && let Some(t) = &self.tray
+        {
+            let total = self.state.config.pages.len();
+            let number = self
+                .state
+                .config
+                .pages
+                .iter()
+                .position(|p| p.id == page.id)
+                .map(|i| i + 1)
+                .unwrap_or(0);
+            t.show_info(
+                "PecoFence",
+                &format!("{} · {number}/{total}", page.name),
+                false,
+            );
+        }
         true
     }
 
@@ -127,5 +154,52 @@ impl App {
         self.apply_desktop_visibility(reason);
         self.push_settings_state();
         true
+    }
+}
+
+impl App {
+    /// Registers / drops the 桌面分页 shortcuts to match the settings (`pages.prevHotkey` and
+    /// `pages.nextHotkey`). A combination another program holds is reported once and tried again
+    /// at the next sync, as 「临时显示 Windows 桌面」 does.
+    pub(super) fn sync_page_hotkeys(&mut self) {
+        // The settings page is recording a shortcut: `resume_hotkeys` syncs once it ends.
+        if self.hotkeys_paused {
+            return;
+        }
+        let want = [
+            (
+                super::HOTKEY_PAGE_PREV,
+                self.state.config.settings.pages_prev_hotkey(),
+                "previous page",
+            ),
+            (
+                super::HOTKEY_PAGE_NEXT,
+                self.state.config.settings.pages_next_hotkey(),
+                "next page",
+            ),
+        ];
+        let hwnd = self.control.hwnd();
+        for (id, desired, label) in want {
+            let have = self.page_hotkeys.get(&id).copied();
+            if have == desired {
+                continue;
+            }
+            if have.is_some() {
+                pecofence_platform::hotkey::unregister(hwnd, id);
+                self.page_hotkeys.remove(&id);
+            }
+            let Some(h) = desired else { continue };
+            if pecofence_platform::hotkey::register(
+                hwnd,
+                id,
+                h.mods | pecofence_platform::hotkey::mods::NOREPEAT,
+                h.vk,
+            ) {
+                self.page_hotkeys.insert(id, h);
+                tracing::info!(hotkey = %h, label, "desktop page hotkey registered");
+            } else {
+                tracing::warn!(hotkey = %h, label, "desktop page hotkey taken");
+            }
+        }
     }
 }

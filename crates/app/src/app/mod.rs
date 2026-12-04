@@ -299,6 +299,9 @@ const HOTKEY_WINDOWS_DESKTOP: i32 = 3;
 /// Ctrl+V while Explorer's desktop is in front with its icons hidden (`follow_desktop_paste`).
 /// 4 is the dialog jump's Ctrl+G.
 const HOTKEY_DESKTOP_PASTE: i32 = 5;
+/// 桌面分页: the previous / next page (`pages.prevHotkey` / `pages.nextHotkey`).
+const HOTKEY_PAGE_PREV: i32 = 6;
+const HOTKEY_PAGE_NEXT: i32 = 7;
 /// The undo step of a paste through the shell (`finish_shell_paste`): Ctrl+Z stops there.
 const SHELL_PASTE_STEP: &str = "pasted through the shell";
 
@@ -769,6 +772,8 @@ pub struct App {
     vd_poll_only: bool,
     /// Its shortcut as registered (None = none chosen, or taken).
     windows_desktop_hotkey: Option<Hotkey>,
+    /// 桌面分页: the shortcuts registered now, by `WM_HOTKEY` id.
+    page_hotkeys: std::collections::HashMap<i32, Hotkey>,
     /// The chosen shortcut last found taken, so a lasting conflict is told once.
     windows_desktop_hotkey_taken: Option<Hotkey>,
     /// Items put on the clipboard with 剪切 (drawn dimmed) and the clipboard sequence number at
@@ -1456,6 +1461,28 @@ impl App {
                             {
                                 pecofence_core::usage::event_with("hotkey", "plugin");
                                 app.plugin_key_pressed(wparam as i32);
+                            } else {
+                                menu_frames::hotkey_in_menu(wparam, lparam);
+                            }
+                            Some(0)
+                        }
+                        msg::WM_HOTKEY if wparam as i32 == HOTKEY_PAGE_PREV => {
+                            if let Ok(mut guard) = cell.try_borrow_mut()
+                                && let Some(app) = guard.as_mut()
+                            {
+                                pecofence_core::usage::event_with("hotkey", "page_prev");
+                                app.step_page(-1, "hotkey");
+                            } else {
+                                menu_frames::hotkey_in_menu(wparam, lparam);
+                            }
+                            Some(0)
+                        }
+                        msg::WM_HOTKEY if wparam as i32 == HOTKEY_PAGE_NEXT => {
+                            if let Ok(mut guard) = cell.try_borrow_mut()
+                                && let Some(app) = guard.as_mut()
+                            {
+                                pecofence_core::usage::event_with("hotkey", "page_next");
+                                app.step_page(1, "hotkey");
                             } else {
                                 menu_frames::hotkey_in_menu(wparam, lparam);
                             }
@@ -2524,6 +2551,7 @@ impl App {
             desktop_poll: false,
             vd_poll_only: false,
             windows_desktop_hotkey: None,
+            page_hotkeys: std::collections::HashMap::new(),
             windows_desktop_hotkey_taken: None,
             desktop_unavailable: false,
             lnk_held: HashMap::new(),
@@ -2593,6 +2621,7 @@ impl App {
         }
         app.sync_peek_hotkey();
         app.sync_windows_desktop_hotkey();
+        app.sync_page_hotkeys();
         app.sync_dialog_jump();
         app.sync_theme_watcher();
         // Before the first fence: a custom theme's fonts.

@@ -268,6 +268,7 @@ impl App {
         // tint, layouts) needs these regardless.
         self.sync_peek_hotkey();
         self.sync_windows_desktop_hotkey();
+        self.sync_page_hotkeys();
         self.apply_icon_variant();
         self.refresh_visuals(true);
         self.migrate_tools(true);
@@ -1676,6 +1677,7 @@ impl App {
         self.sync_usage();
         self.sync_peek_hotkey();
         self.sync_windows_desktop_hotkey();
+        self.sync_page_hotkeys();
         self.sync_dialog_jump();
         if icons_toggled {
             self.desktop_icons_setting_changed();

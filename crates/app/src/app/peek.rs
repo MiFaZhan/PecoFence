@@ -279,6 +279,7 @@ impl App {
         // Settings applied during the recording (pecofence-cli, say) take effect now.
         self.sync_peek_hotkey();
         self.sync_windows_desktop_hotkey();
+        self.sync_page_hotkeys();
         self.sync_plugin_keys();
         if (self.peek_hotkey, self.windows_desktop_hotkey) != before {
             self.push_settings_state();
