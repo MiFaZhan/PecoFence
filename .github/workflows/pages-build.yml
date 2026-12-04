@@ -1,0 +1,65 @@
+name: pages-build
+
+# Builds the Windows installer of the desktop paging branch on GitHub's own Windows
+# runners: no Windows toolchain needed on a dev machine, and every run labels the same
+# version as the commit it came from.
+on:
+  push:
+    branches:
+      - feat/pages
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          # The packaging build keeps its own target dir (`target/package`).
+          workspaces: ". -> target"
+
+      - name: Install Inno Setup 7
+        shell: pwsh
+        run: |
+          # scripts/find-iscc.ps1 wants Inno Setup 7; Chocolatey still ships 6.
+          $url = "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe"
+          $dst = Join-Path $env:RUNNER_TEMP "innosetup7.exe"
+          Invoke-WebRequest -Uri $url -OutFile $dst
+          Start-Process -FilePath $dst -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER" -Wait
+          $iscc = $env:LOCALAPPDATA + "\Programs\Inno Setup 7\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "Inno Setup 7 not installed" }
+          & $iscc --version
+
+      - name: Build and package the installer
+        shell: pwsh
+        run: ./scripts/make-windows.ps1 -Format Installer
+
+      - name: Show what was built
+        shell: pwsh
+        run: Get-ChildItem dist -File | Format-Table Name, Length
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: pecofence-pages-setup
+          path: |
+            dist/*setup.exe
+            dist/*setup.exe.sha256
+          if-no-files-found: error
+          retention-days: 30
