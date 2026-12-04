@@ -8,6 +8,16 @@ pub(super) fn on_mousemove(
     wparam: usize,
     lparam: isize,
 ) -> Option<isize> {
+    // 桌面分页: with the wheel held, the page follows the hand.
+    let dragging_page = h
+        .view
+        .borrow()
+        .as_ref()
+        .is_some_and(|v| v.middle_origin.is_some());
+    if dragging_page {
+        super::mouse::on_mmiddlemove(h);
+    }
+
     let HandlerCtx {
         view,
         queue,

@@ -783,6 +783,8 @@ pub struct App {
     /// 桌面分页: while a page slides, the windows travel; where they land is not the fence's
     /// place, so their bounds reports are ignored until this moment.
     page_slide_until: Option<Instant>,
+    /// 桌面分页: the hand is down and dragging a page sideways.
+    page_drag: Option<crate::app::pages::PageDrag>,
     /// The chosen shortcut last found taken, so a lasting conflict is told once.
     windows_desktop_hotkey_taken: Option<Hotkey>,
     /// Items put on the clipboard with 剪切 (drawn dimmed) and the clipboard sequence number at
@@ -2573,6 +2575,7 @@ impl App {
             last_page_gesture: None,
             page_dots: None,
             page_slide_until: None,
+            page_drag: None,
             windows_desktop_hotkey_taken: None,
             desktop_unavailable: false,
             lnk_held: HashMap::new(),
@@ -2665,6 +2668,17 @@ impl App {
             let flip_queue = app.queue.clone();
             a.on_desktop_page_flip = Some(Box::new(move |delta| {
                 flip_queue.push(Command::PageFlip(delta))
+            }));
+            let drag_queue = app.queue.clone();
+            a.on_desktop_page_drag_start =
+                Some(Box::new(move || drag_queue.push(Command::PageDragStart)));
+            let drag_queue = app.queue.clone();
+            a.on_desktop_page_drag = Some(Box::new(move |dx| {
+                drag_queue.push(Command::PageDrag { dx })
+            }));
+            let drag_queue = app.queue.clone();
+            a.on_desktop_page_drag_end = Some(Box::new(move |dx| {
+                drag_queue.push(Command::PageDragEnd { dx })
             }));
             a.on_desktop_front = Some(Box::new(move || {
                 window::post_message(
@@ -4059,6 +4073,9 @@ impl App {
             Command::DeviceLost => self.recover_device(),
             Command::TogglePeek => self.toggle_peek(),
             Command::PageFlip(delta) => self.page_gesture(delta),
+            Command::PageDragStart => self.page_drag_start(),
+            Command::PageDrag { dx } => self.page_drag(dx),
+            Command::PageDragEnd { dx } => self.page_drag_end(dx),
             Command::EndPeek(reason) => self.end_peek(reason),
             Command::PeekDragStarted => self.peek_drag(true),
             Command::DragOverDesktop { pt } => {

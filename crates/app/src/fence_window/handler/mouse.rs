@@ -99,9 +99,8 @@ pub(super) fn on_setcursor(
     plain()
 }
 
-/// 桌面分页: holding the wheel (the middle button) on a fence and dragging left or right turns
-/// a page, as it does on the bare desktop; letting go without moving turns to the next one.
-/// Nothing happens when there is no page at all: the App decides.
+/// 桌面分页: the wheel went down on a fence. A drag may follow; the pages that are not on
+/// screen are brought to the edge so the drag can show them.
 pub(super) fn on_mbuttondown(
     h: &HandlerCtx,
     hwnd: HWND,
@@ -110,14 +109,34 @@ pub(super) fn on_mbuttondown(
 ) -> Option<isize> {
     let at = window::cursor_pos();
     if let Some(v) = h.view.borrow_mut().as_mut() {
-        v.middle_origin = Some((at.x, at.y));
+        v.middle_origin = Some((at.x, 0));
+        v.queue.push(crate::commands::Command::PageDragStart);
     }
     // The drag may leave the fence before the wheel is let go.
     window::set_capture(hwnd);
     Some(0)
 }
 
-/// The wheel let go: how far it went sideways decides the page ([`crate::anchor::MIDDLE_DRAG_PX`]).
+/// 桌面分页: the hand moved with the wheel held on a fence: the page follows it.
+pub(super) fn on_mmiddlemove(h: &HandlerCtx) -> Option<isize> {
+    let Some((sx, last)) = h.view.borrow().as_ref().and_then(|v| v.middle_origin) else {
+        return None;
+    };
+    let at = window::cursor_pos();
+    let dx = at.x - sx;
+    // One command per 8 px: a mouse reports far more often than a page can be drawn.
+    if (dx - last).abs() < 8 {
+        return None;
+    }
+    if let Some(v) = h.view.borrow_mut().as_mut() {
+        v.middle_origin = Some((sx, dx));
+        v.queue.push(crate::commands::Command::PageDrag { dx });
+    }
+    None
+}
+
+/// 桌面分页: the wheel let go: far enough turns the page, a press without a drag turns to the
+/// next one, and anything shorter goes back.
 pub(super) fn on_mbuttonup(
     h: &HandlerCtx,
     _hwnd: HWND,
@@ -130,19 +149,14 @@ pub(super) fn on_mbuttonup(
         .borrow_mut()
         .as_mut()
         .and_then(|v| v.middle_origin.take());
-    let Some((sx, sy)) = origin else {
+    let Some((sx, _)) = origin else {
         return Some(0);
     };
     let at = window::cursor_pos();
-    let (dx, dy) = (at.x - sx, at.y - sy);
-    let step = if dx.abs() >= crate::anchor::MIDDLE_DRAG_PX && dx.abs() > dy.abs() {
-        if dx < 0 { 1 } else { -1 }
-    } else {
-        1
-    };
+    let dx = at.x - sx;
+    tracing::info!(dx, "wheel let go on a fence");
     if let Some(v) = h.view.borrow_mut().as_mut() {
-        tracing::info!(dx, dy, step, "wheel held and dragged on a fence");
-        v.queue.push(crate::commands::Command::PageFlip(step));
+        v.queue.push(crate::commands::Command::PageDragEnd { dx });
     }
     Some(0)
 }

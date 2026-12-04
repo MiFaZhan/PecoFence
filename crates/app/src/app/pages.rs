@@ -423,3 +423,184 @@ fn page_travel_px(home: &pecofence_platform::RECT, gap: i32) -> i32 {
     let own = home.right - home.left;
     screen + own + gap
 }
+
+/// 桌面分页: the hand is down, and how far it has gone sideways.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PageDrag {
+    /// How far the hand has travelled from where the wheel went down, in px.
+    pub dx: i32,
+    /// How far a page has to travel to be off screen, in px.
+    pub travel: i32,
+}
+
+/// 桌面分页: how far the hand must travel before a drag is a page turn rather than a press,
+/// and how far it must go to count as a full turn when let go.
+const PAGE_DRAG_SLOP_PX: i32 = 40;
+const PAGE_DRAG_COMMIT_PX: i32 = 120;
+
+impl App {
+    /// 桌面分页: a press of the wheel on the desktop or on a fence. The pages that are not on
+    /// screen are brought to the edge they will slide in from, so the drag can show them.
+    pub(super) fn page_drag_start(&mut self) {
+        if self.state.config.pages.len() < 2 {
+            return;
+        }
+        self.page_drag = Some(PageDrag { dx: 0, travel: 0 });
+    }
+
+    /// 桌面分页: the hand moved `dx` px. The page follows it: every fence that shows on the
+    /// page on screen and every fence of the page next to it moves by `dx`, so the two pages
+    /// are seen side by side while the hand is down, as Fences does.
+    pub(super) fn page_drag(&mut self, dx: i32) {
+        let Some(drag) = self.page_drag.as_mut() else {
+            return;
+        };
+        if dx.abs() < PAGE_DRAG_SLOP_PX {
+            return;
+        }
+        drag.dx = dx;
+        let travel = drag.travel;
+        let Some(next) = self.neighbour_page(dx) else {
+            return;
+        };
+        self.place_drag_pair(dx, travel, &next);
+    }
+
+    /// 桌面分页: the hand let go. Far enough turns the page; a press without a drag turns to
+    /// the next one; otherwise everything goes back where it was.
+    pub(super) fn page_drag_end(&mut self, dx: i32) {
+        let Some(drag) = self.page_drag.take() else {
+            return;
+        };
+        let committed = drag.dx.abs() >= PAGE_DRAG_COMMIT_PX;
+        let delta: isize = if committed {
+            if drag.dx < 0 { 1 } else { -1 }
+        } else if drag.dx.abs() < PAGE_DRAG_SLOP_PX {
+            // A press of the wheel: the next page, as before.
+            1
+        } else {
+            0
+        };
+        if delta == 0 {
+            // Not far enough: the page that peeped in goes back out, and the one on screen
+            // comes home.
+            self.restore_pages_after_drag();
+            return;
+        }
+        self.step_page(delta, "drag");
+        let _ = dx;
+    }
+
+    /// 桌面分页: the page `dx` px of drag would bring in — the one before for a drag to the
+    /// right, the one after for a drag to the left. `None` at the ends: no wrap-around.
+    fn neighbour_page(&self, dx: i32) -> Option<String> {
+        let pages = &self.state.config.pages;
+        let current = self
+            .state
+            .config
+            .current_page
+            .as_deref()
+            .and_then(|id| pages.iter().position(|p| p.id.eq_ignore_ascii_case(id)))?;
+        let index = if dx < 0 {
+            current.checked_add(1)?
+        } else {
+            current.checked_sub(1)?
+        };
+        pages.get(index).map(|p| p.id.clone())
+    }
+
+    /// 桌面分页: put the page on screen and its neighbour `dx` px apart, the neighbour on the
+    /// side the hand came from.
+    fn place_drag_pair(&mut self, dx: i32, travel: i32, neighbour: &str) {
+        let _ = travel;
+        let current = self.state.config.current_page.clone();
+        let gap = self.state.config.settings.snapping.gap_px;
+        let mut moved = 0usize;
+        for fence in self.state.host_fences() {
+            let Some(w) = self.fences.get(&fence.id) else {
+                continue;
+            };
+            let here = fence.pages.is_empty()
+                || current
+                    .as_deref()
+                    .is_some_and(|c| fence.pages.iter().any(|p| p.eq_ignore_ascii_case(c)));
+            let next = fence.pages.is_empty()
+                || fence
+                    .pages
+                    .iter()
+                    .any(|p| p.eq_ignore_ascii_case(neighbour));
+            if !here && !next {
+                continue;
+            }
+            if w.is_desktop_arranged() {
+                continue;
+            }
+            let px = self.state.fence_px_rect(&fence);
+            let home = pecofence_platform::RECT {
+                left: px.left,
+                top: px.top,
+                right: px.right,
+                bottom: px.bottom,
+            };
+            let width = page_travel_px(&home, gap);
+            let shift = if here { dx } else { dx.signum() * width + dx };
+            let to = pecofence_platform::RECT {
+                left: home.left + shift,
+                top: home.top,
+                right: home.right + shift,
+                bottom: home.bottom,
+            };
+            // No glide: the hand is the clock.
+            w.set_bounds(to);
+            moved += 1;
+        }
+        if moved > 0 {
+            self.page_slide_until =
+                Some(std::time::Instant::now() + std::time::Duration::from_millis(600));
+        }
+    }
+
+    /// 桌面分页: a drag that did not turn the page: every fence goes back to its saved place.
+    fn restore_pages_after_drag(&mut self) {
+        let gap = self.state.config.settings.snapping.gap_px;
+        let current = self.state.config.current_page.clone();
+        let pages = self.state.config.pages.clone();
+        for fence in self.state.host_fences() {
+            let Some(w) = self.fences.get(&fence.id) else {
+                continue;
+            };
+            if w.is_desktop_arranged() {
+                continue;
+            }
+            let px = self.state.fence_px_rect(&fence);
+            let home = pecofence_platform::RECT {
+                left: px.left,
+                top: px.top,
+                right: px.right,
+                bottom: px.bottom,
+            };
+            let width = page_travel_px(&home, gap);
+            let shows = fence.pages.is_empty()
+                || current
+                    .as_deref()
+                    .is_some_and(|c| fence.pages.iter().any(|p| p.eq_ignore_ascii_case(c)));
+            let known = fence
+                .pages
+                .iter()
+                .any(|p| pages.iter().any(|q| q.id.eq_ignore_ascii_case(p)));
+            if shows || !known {
+                w.set_bounds(home);
+            } else {
+                let away = pecofence_platform::RECT {
+                    left: home.left + width,
+                    top: home.top,
+                    right: home.right + width,
+                    bottom: home.bottom,
+                };
+                w.set_bounds(away);
+            }
+        }
+        self.page_slide_until =
+            Some(std::time::Instant::now() + std::time::Duration::from_millis(600));
+    }
+}

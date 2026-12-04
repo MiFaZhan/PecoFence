@@ -454,6 +454,12 @@ pub struct DesktopAnchor {
     /// 桌面分页: a turn of the wheel, or a horizontal drag with the wheel held, on the bare
     /// desktop, with how far to go (−1 the page before, +1 the page after).
     pub on_desktop_page_flip: Option<Box<dyn Fn(isize)>>,
+    /// 桌面分页: the wheel went down on the bare desktop.
+    pub on_desktop_page_drag_start: Option<Box<dyn Fn()>>,
+    /// 桌面分页: the hand moved `dx` px with the wheel held on the bare desktop.
+    pub on_desktop_page_drag: Option<Box<dyn Fn(i32)>>,
+    /// 桌面分页: the wheel let go after `dx` px on the bare desktop.
+    pub on_desktop_page_drag_end: Option<Box<dyn Fn(i32)>>,
     /// Where the wheel was pressed and is being held (桌面分页: 中键左右拖).
     middle_start: Option<POINT>,
     /// The last refused placement above the host (window above it, HRESULT), logged once until
@@ -689,6 +695,9 @@ impl DesktopAnchor {
             on_foreground_changed: None,
             on_desktop_front: None,
             on_desktop_page_flip: None,
+            on_desktop_page_drag_start: None,
+            on_desktop_page_drag: None,
+            on_desktop_page_drag_end: None,
             middle_start: None,
             anchor_refused: None,
             topmost_refused: false,
@@ -2008,20 +2017,27 @@ impl DesktopAnchor {
         // (which reports absolute places) follows the same path.
         if buttons.middle_down {
             self.middle_start = Some(window::cursor_pos());
+            if let Some(callback) = self.on_desktop_page_drag_start.as_ref() {
+                callback();
+            }
+        }
+        // The hand moves with the wheel held: the page follows it, px by px.
+        if self.middle_start.is_some()
+            && !buttons.middle_down
+            && !buttons.middle_up
+            && let Some(start) = self.middle_start
+            && let Some(callback) = self.on_desktop_page_drag.as_ref()
+        {
+            let at = window::cursor_pos();
+            callback(at.x - start.x);
         }
         if buttons.middle_up
             && let Some(start) = self.middle_start.take()
-            && let Some(callback) = self.on_desktop_page_flip.as_ref()
+            && let Some(callback) = self.on_desktop_page_drag_end.as_ref()
         {
             let end = window::cursor_pos();
-            let (dx, dy) = (end.x - start.x, end.y - start.y);
-            let step = if dx.abs() >= MIDDLE_DRAG_PX && dx.abs() > dy.abs() {
-                if dx < 0 { 1 } else { -1 }
-            } else {
-                1
-            };
-            tracing::info!(dx, dy, step, "wheel held and dragged on the desktop");
-            callback(step);
+            tracing::info!(dx = end.x - start.x, "wheel let go on the desktop");
+            callback(end.x - start.x);
         }
         if buttons.left_down {
             self.quick.seen.presses += 1;

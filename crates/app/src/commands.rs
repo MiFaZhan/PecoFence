@@ -646,6 +646,16 @@ pub enum Command {
     TogglePeek,
     /// 桌面分页: the wheel or the wheel button on the bare desktop, −1 / +1 page.
     PageFlip(isize),
+    /// 桌面分页: the wheel went down on the desktop or a fence — a page drag may follow.
+    PageDragStart,
+    /// 桌面分页: the hand moved `dx` px sideways with the wheel held: the page follows it.
+    PageDrag {
+        dx: i32,
+    },
+    /// 桌面分页: the wheel let go after `dx` px: the page turns, or goes back.
+    PageDragEnd {
+        dx: i32,
+    },
     /// End the peek; the reason (a fixed text) goes to the log.
     EndPeek(&'static str),
     /// A file drag out of a fence started: during a Peek the dimmer fades away while it runs.
