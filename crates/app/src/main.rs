@@ -20,6 +20,7 @@ mod marquee_band;
 mod marquee_offer;
 mod note_edit;
 mod notice;
+mod page_dots;
 mod peek;
 mod peek_search;
 mod rename;

@@ -156,6 +156,8 @@ const TIMER_PEEK_FOCUS_RETRY: usize = 49;
 const TIMER_PEEK_RAISE: usize = 79;
 /// The Peek has shown: its search box is made ahead of the first letter (`prepare_peek_search`).
 const TIMER_PEEK_SEARCH_READY: usize = 132;
+/// 桌面分页: how long the dots stay after a flip.
+const TIMER_PAGE_DOTS: usize = 133;
 /// Low-frequency safety net for changes that did not produce a wallpaper notification.
 const TIMER_WALLPAPER_POLL: usize = 50;
 /// `events.subscribe` diff tick while at least one CLI stream is open (see `ipc.rs`).
@@ -776,6 +778,11 @@ pub struct App {
     page_hotkeys: std::collections::HashMap<i32, Hotkey>,
     /// 桌面分页: when the wheel last turned a page, so one notch flips one page.
     last_page_gesture: Option<Instant>,
+    /// 桌面分页: the dots that say which page is on screen, made on the first flip.
+    page_dots: Option<crate::page_dots::PageDots>,
+    /// 桌面分页: while a page slides, the windows travel; where they land is not the fence's
+    /// place, so their bounds reports are ignored until this moment.
+    page_slide_until: Option<Instant>,
     /// The chosen shortcut last found taken, so a lasting conflict is told once.
     windows_desktop_hotkey_taken: Option<Hotkey>,
     /// Items put on the clipboard with 剪切 (drawn dimmed) and the clipboard sequence number at
@@ -1532,6 +1539,15 @@ impl App {
                             {
                                 app.on_balloon_gone();
                                 app.tray_balloon_gone();
+                            }
+                            Some(0)
+                        }
+                        msg::WM_TIMER if wparam == TIMER_PAGE_DOTS => {
+                            if let Ok(mut guard) = cell.try_borrow_mut()
+                                && let Some(app) = guard.as_mut()
+                            {
+                                window::kill_timer(hwnd, TIMER_PAGE_DOTS);
+                                app.hide_page_dots();
                             }
                             Some(0)
                         }
@@ -2555,6 +2571,8 @@ impl App {
             windows_desktop_hotkey: None,
             page_hotkeys: std::collections::HashMap::new(),
             last_page_gesture: None,
+            page_dots: None,
+            page_slide_until: None,
             windows_desktop_hotkey_taken: None,
             desktop_unavailable: false,
             lnk_held: HashMap::new(),
@@ -3235,6 +3253,13 @@ impl App {
                     .fences
                     .get(&fence)
                     .is_some_and(|w| w.is_desktop_arranged()) => {}
+            // 桌面分页 slid this window off the monitor (or back on): the place it came from
+            // is the fence's own, so where the slide left it is not saved.
+            Command::FenceBoundsChanged { fence, rect }
+                if self.page_slide_until.is_some_and(|t| Instant::now() < t) =>
+            {
+                tracing::debug!(%fence, ?rect, "bounds of a fence slid with a page not saved");
+            }
             // A zoomed fence is only looked at for a moment (`fence_window/zoom.rs`): its window
             // rect is not its place.
             Command::FenceBoundsChanged { fence, rect }

@@ -181,7 +181,7 @@ impl App {
         let mut held = Vec::new();
         for (id, w) in &self.fences {
             w.set_desktop_mark(self.desktop_tip(*id, &labels));
-            let off = !self.visible_here(*id);
+            let off = !self.on_current_desktop(*id);
             if !w.set_off_desktop(off) {
                 continue;
             }

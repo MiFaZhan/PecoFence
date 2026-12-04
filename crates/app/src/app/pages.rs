@@ -19,35 +19,12 @@ impl App {
         }
         let after = self.state.config.current_page.clone();
         tracing::info!(?before, ?after, reason, "desktop page switched");
+        self.slide_pages(before.as_deref(), after.as_deref(), reason);
         self.apply_desktop_visibility(reason);
+        self.show_page_dots();
         self.push_settings_state();
-        // The fences simply change: say which page came up, so a flip with the hotkey is not a
-        // guess. The CLI gets the answer in its reply instead.
-        if reason == "hotkey"
-            && let Some(page) = after.as_deref().and_then(|id| {
-                self.state
-                    .config
-                    .pages
-                    .iter()
-                    .find(|p| p.id.eq_ignore_ascii_case(id))
-            })
-            && let Some(t) = &self.tray
-        {
-            let total = self.state.config.pages.len();
-            let number = self
-                .state
-                .config
-                .pages
-                .iter()
-                .position(|p| p.id == page.id)
-                .map(|i| i + 1)
-                .unwrap_or(0);
-            t.show_info(
-                "PecoFence",
-                &format!("{} · {number}/{total}", page.name),
-                false,
-            );
-        }
+        // No balloon: the fences coming and going are the feedback. A notification on every
+        // turn made the desktop noisier than the pages themselves.
         true
     }
 
@@ -226,3 +203,164 @@ impl App {
 
 /// The least time between two flips of the desktop's wheel ([`App::page_gesture`]).
 const PAGE_GESTURE_GAP: std::time::Duration = std::time::Duration::from_millis(300);
+
+impl App {
+    /// 桌面分页: slide the whole page sideways, as Fences does — the fences of the page left
+    /// behind travel off the monitor and the ones of the page coming back travel in, both
+    /// kept, not hidden. `from` / `to` are page ids (`None`: no page).
+    ///
+    /// The windows are only moved: their saved geometry is untouched, so a later relayout
+    /// (a display change, a restore) puts them back without the page asking for it — and the
+    /// next flip out of that page moves them again from where they stand.
+    pub(super) fn slide_pages(
+        &mut self,
+        from: Option<&str>,
+        to: Option<&str>,
+        reason: &'static str,
+    ) {
+        let pages = self.state.config.pages.clone();
+        let index = |id: Option<&str>| {
+            id.and_then(|id| pages.iter().position(|p| p.id.eq_ignore_ascii_case(id)))
+        };
+        // Backwards through the pages slides right, forwards slides left, as a carousel does.
+        let direction: i32 = match (index(from), index(to)) {
+            (Some(a), Some(b)) if b > a => -1,
+            (Some(a), Some(b)) if b < a => 1,
+            _ => return,
+        };
+        let on = |pages_of: &[String], page: Option<&str>| match page {
+            None => true,
+            Some(page) => {
+                pages_of.is_empty() || pages_of.iter().any(|p| p.eq_ignore_ascii_case(page))
+            }
+        };
+        let gap = self.state.config.settings.snapping.gap_px;
+        let mut moved = 0usize;
+        for fence in self.state.host_fences() {
+            let was = on(&fence.pages, from);
+            let now = on(&fence.pages, to);
+            if was == now {
+                continue;
+            }
+            let Some(w) = self.fences.get(&fence.id) else {
+                continue;
+            };
+            let px = self.state.fence_px_rect(&fence);
+            let home = pecofence_platform::RECT {
+                left: px.left,
+                top: px.top,
+                right: px.right,
+                bottom: px.bottom,
+            };
+            let width = home.right - home.left + gap;
+            let away = pecofence_platform::RECT {
+                left: home.left + direction * width,
+                top: home.top,
+                right: home.right + direction * width,
+                bottom: home.bottom,
+            };
+            if now {
+                // Standing off the monitor from the flip before: bring it in from that edge.
+                w.restore_geometry(away, fence.rolled_up, self.state.fence_expanded_px(&fence));
+                w.glide_to(home);
+            } else {
+                w.glide_to(away);
+            }
+            moved += 1;
+        }
+        if moved > 0 {
+            self.page_slide_until =
+                Some(std::time::Instant::now() + std::time::Duration::from_millis(600));
+        }
+        tracing::info!(moved, direction, reason, "desktop pages slide");
+    }
+}
+
+impl App {
+    /// 桌面分页: the dots of the page on screen, at the bottom of the monitor under the
+    /// pointer, for a moment. Called after each flip.
+    pub(super) fn show_page_dots(&mut self) {
+        let pages = self.state.config.pages.clone();
+        if pages.len() < 2 {
+            self.hide_page_dots();
+            return;
+        }
+        let Some(current) = self
+            .state
+            .config
+            .current_page
+            .as_deref()
+            .and_then(|id| pages.iter().position(|p| p.id.eq_ignore_ascii_case(id)))
+        else {
+            self.hide_page_dots();
+            return;
+        };
+        if self.page_dots.is_none() {
+            self.page_dots = crate::page_dots::PageDots::new();
+        }
+        let at = pecofence_platform::window::cursor_pos();
+        if let Some(dots) = self.page_dots.as_mut()
+            && let Err(e) = dots.show(pages.len(), current, (at.x, at.y))
+        {
+            tracing::warn!(error = %e, "page dots not shown");
+            return;
+        }
+        pecofence_platform::window::set_timer(self.control.hwnd(), super::TIMER_PAGE_DOTS, 1400);
+    }
+
+    /// 桌面分页: the dots go away (the timer, or a flip with no page to show).
+    pub(super) fn hide_page_dots(&mut self) {
+        if let Some(dots) = self.page_dots.as_mut()
+            && let Err(e) = dots.hide()
+        {
+            tracing::debug!(error = %e, "page dots not hidden");
+        }
+    }
+}
+
+impl App {
+    /// 桌面分页: at start-up, the fences of the pages that are not on screen stand off the
+    /// monitor, where a slide would have left them, without an animation.
+    pub(super) fn place_pages_at_start(&mut self) {
+        let pages = self.state.config.pages.clone();
+        let current = self.state.config.current_page.clone();
+        if pages.len() < 2 || current.is_none() {
+            return;
+        }
+        let gap = self.state.config.settings.snapping.gap_px;
+        let mut placed = 0usize;
+        for fence in self.state.host_fences() {
+            let shows = fence.pages.is_empty()
+                || current
+                    .as_deref()
+                    .is_some_and(|c| fence.pages.iter().any(|p| p.eq_ignore_ascii_case(c)));
+            if shows {
+                continue;
+            }
+            let Some(w) = self.fences.get(&fence.id) else {
+                continue;
+            };
+            let px = self.state.fence_px_rect(&fence);
+            let home = pecofence_platform::RECT {
+                left: px.left,
+                top: px.top,
+                right: px.right,
+                bottom: px.bottom,
+            };
+            let width = home.right - home.left + gap;
+            let away = pecofence_platform::RECT {
+                left: home.left + width,
+                top: home.top,
+                right: home.right + width,
+                bottom: home.bottom,
+            };
+            w.restore_geometry(away, fence.rolled_up, self.state.fence_expanded_px(&fence));
+            placed += 1;
+        }
+        if placed > 0 {
+            self.page_slide_until =
+                Some(std::time::Instant::now() + std::time::Duration::from_millis(900));
+            tracing::info!(placed, "fences of other pages placed off the monitor");
+        }
+    }
+}

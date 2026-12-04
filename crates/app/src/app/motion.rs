@@ -372,6 +372,9 @@ impl App {
             hidden,
             "start: Windows desktop icons hidden as the fences come in"
         );
+        // 桌面分页: now that the windows are on screen, the pages that are not current go off
+        // the monitor — a restart must not show every page's fences at once.
+        self.place_pages_at_start();
     }
 
     /// 退出 in the tray menu, or for an update: the fences fade out (167 ms) while Explorer
