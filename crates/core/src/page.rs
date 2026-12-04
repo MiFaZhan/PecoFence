@@ -63,8 +63,9 @@ pub fn position<'a>(pages: &'a [Page], current: Option<&str>) -> Option<(usize, 
     pages.iter().enumerate().find(|(_, p)| p.is(current))
 }
 
-/// The page `delta` steps from `current`, wrapping around (the flip hotkeys: −1 and +1). `None`
-/// when there is no page to go to.
+/// The page `delta` steps from `current`, **stopping at the ends**: the first page has nothing
+/// before it and the last nothing after it, as the edge of a row of pages does. `None` when
+/// there is no page to go to.
 ///
 /// A `current` that names no page, and `None`, both start from the first page going forward and
 /// from the last one going back, so the first press always lands on a page that exists.
@@ -74,17 +75,18 @@ pub fn step<'a>(pages: &'a [Page], current: Option<&str>, delta: isize) -> Optio
         return None;
     }
     let len_i = len as isize;
-    let mut step = delta % len_i;
-    if step == 0 {
-        step = 1;
-    }
+    let step = if delta == 0 { 1 } else { delta.signum() };
     let from = match position(pages, current) {
         Some((i, _)) => i as isize,
         None if step > 0 => -1,
-        None => 0,
+        None => len_i,
     };
-    let to = (from + step).rem_euclid(len_i) as usize;
-    pages.get(to)
+    let to = (from + step).clamp(0, len_i - 1);
+    // Already at the end the hand is pushing against: nothing to show.
+    if to == from {
+        return None;
+    }
+    pages.get(to as usize)
 }
 
 #[cfg(test)]
@@ -153,24 +155,19 @@ mod tests {
     }
 
     #[test]
-    fn step_wraps_forward_and_back() {
+    fn step_moves_one_page_and_stops_at_the_ends() {
         let p = pages();
         assert_eq!(
             step(&p, Some("a"), 1).map(|p| p.name.as_str()),
             Some("工作")
         );
         assert_eq!(
-            step(&p, Some("c"), 1).map(|p| p.name.as_str()),
-            Some("游戏")
-        );
-        assert_eq!(
-            step(&p, Some("a"), -1).map(|p| p.name.as_str()),
-            Some("日常")
-        );
-        assert_eq!(
             step(&p, Some("b"), -1).map(|p| p.name.as_str()),
             Some("游戏")
         );
+        // 到头就停住：最后一页再往后、第一页再往前都没有页。
+        assert_eq!(step(&p, Some("c"), 1).map(|p| p.name.as_str()), None);
+        assert_eq!(step(&p, Some("a"), -1).map(|p| p.name.as_str()), None);
     }
 
     #[test]

@@ -231,9 +231,11 @@ impl App {
         // Backwards through the pages slides right, forwards slides left, as a carousel does.
         // A flip says which way the hand went, so the last page turning round to the first one
         // still slides the way it was dragged.
+        // The page travels the way the hand went, as the icons of a fence scroll with the
+        // wheel: dragging to the next page takes the old page with the hand.
         let direction: i32 = match direction_hint {
-            Some(d) if d > 0 => -1,
-            Some(d) if d < 0 => 1,
+            Some(d) if d > 0 => 1,
+            Some(d) if d < 0 => -1,
             _ => match (index(from), index(to)) {
                 (Some(a), Some(b)) if b != a => {
                     if b > a {
@@ -393,14 +395,18 @@ impl App {
     }
 }
 
-/// 桌面分页: how far a fence travels for a page turn — the width of the monitor it stands on,
-/// plus its own width and the snapping gap, so it sits clear of the screen either way.
+/// 桌面分页: how far a fence travels for a page turn, in the pixels of the monitor it stands
+/// on. A fence at the left edge of a 2560 px monitor needs 2560 + its own width to clear the
+/// right edge, and the other way round: the travel is the monitor's width plus the fence's,
+/// so no fence of the page is left standing on screen whatever its place. Never a fixed
+/// number: every monitor, every DPI, and every fence width gets its own.
 fn page_travel_px(home: &pecofence_platform::RECT, gap: i32) -> i32 {
     let cx = (home.left + home.right) / 2;
     let cy = (home.top + home.bottom) / 2;
     let monitor = pecofence_platform::monitors::monitor_from_point(cx, cy);
-    let width = pecofence_platform::monitors::query(monitor)
+    let screen = pecofence_platform::monitors::query(monitor)
         .map(|m| m.bounds.right - m.bounds.left)
         .unwrap_or(home.right - home.left);
-    width.max(home.right - home.left) + gap
+    let own = home.right - home.left;
+    screen + own + gap
 }
