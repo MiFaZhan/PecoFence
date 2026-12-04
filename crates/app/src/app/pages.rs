@@ -11,7 +11,12 @@ use pecofence_core::FenceId;
 impl App {
     /// Put the page `page` on screen (`None`: no page, so every fence shows again) and fade the
     /// fences of the other pages out. False when there is no such page.
-    pub(super) fn switch_page(&mut self, page: Option<&str>, reason: &'static str) -> bool {
+    pub(super) fn switch_page(
+        &mut self,
+        page: Option<&str>,
+        direction: Option<isize>,
+        reason: &'static str,
+    ) -> bool {
         let before = self.state.config.current_page.clone();
         if !self.state.switch_page(page) {
             tracing::warn!(?page, reason, "desktop page switch: no such page");
@@ -19,7 +24,7 @@ impl App {
         }
         let after = self.state.config.current_page.clone();
         tracing::info!(?before, ?after, reason, "desktop page switched");
-        self.slide_pages(before.as_deref(), after.as_deref(), reason);
+        self.slide_pages(before.as_deref(), after.as_deref(), direction, reason);
         self.apply_desktop_visibility(reason);
         self.show_page_dots();
         self.push_settings_state();
@@ -38,7 +43,7 @@ impl App {
         )
         .map(|p| p.id.clone());
         match next {
-            Some(id) => self.switch_page(Some(&id), reason),
+            Some(id) => self.switch_page(Some(&id), Some(delta), reason),
             None => false,
         }
     }
@@ -216,6 +221,7 @@ impl App {
         &mut self,
         from: Option<&str>,
         to: Option<&str>,
+        direction_hint: Option<isize>,
         reason: &'static str,
     ) {
         let pages = self.state.config.pages.clone();
@@ -223,10 +229,21 @@ impl App {
             id.and_then(|id| pages.iter().position(|p| p.id.eq_ignore_ascii_case(id)))
         };
         // Backwards through the pages slides right, forwards slides left, as a carousel does.
-        let direction: i32 = match (index(from), index(to)) {
-            (Some(a), Some(b)) if b > a => -1,
-            (Some(a), Some(b)) if b < a => 1,
-            _ => return,
+        // A flip says which way the hand went, so the last page turning round to the first one
+        // still slides the way it was dragged.
+        let direction: i32 = match direction_hint {
+            Some(d) if d > 0 => -1,
+            Some(d) if d < 0 => 1,
+            _ => match (index(from), index(to)) {
+                (Some(a), Some(b)) if b != a => {
+                    if b > a {
+                        -1
+                    } else {
+                        1
+                    }
+                }
+                _ => return,
+            },
         };
         let on = |pages_of: &[String], page: Option<&str>| match page {
             None => true,
@@ -252,7 +269,10 @@ impl App {
                 right: px.right,
                 bottom: px.bottom,
             };
-            let width = home.right - home.left + gap;
+            // Far enough that the whole page leaves the monitor: the monitor's own width plus
+            // the fence's, so a fence at either edge is off screen too (moving a fence by its
+            // own width left it standing in the middle of a wide monitor).
+            let width = page_travel_px(&home, gap);
             let away = pecofence_platform::RECT {
                 left: home.left + direction * width,
                 top: home.top,
@@ -347,7 +367,7 @@ impl App {
                 right: px.right,
                 bottom: px.bottom,
             };
-            let width = home.right - home.left + gap;
+            let width = page_travel_px(&home, gap);
             let away = pecofence_platform::RECT {
                 left: home.left + width,
                 top: home.top,
@@ -363,4 +383,16 @@ impl App {
             tracing::info!(placed, "fences of other pages placed off the monitor");
         }
     }
+}
+
+/// 桌面分页: how far a fence travels for a page turn — the width of the monitor it stands on,
+/// plus its own width and the snapping gap, so it sits clear of the screen either way.
+fn page_travel_px(home: &pecofence_platform::RECT, gap: i32) -> i32 {
+    let cx = (home.left + home.right) / 2;
+    let cy = (home.top + home.bottom) / 2;
+    let monitor = pecofence_platform::monitors::monitor_from_point(cx, cy);
+    let width = pecofence_platform::monitors::query(monitor)
+        .map(|m| m.bounds.right - m.bounds.left)
+        .unwrap_or(home.right - home.left);
+    width.max(home.right - home.left) + gap
 }

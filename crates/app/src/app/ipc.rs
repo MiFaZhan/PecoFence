@@ -728,7 +728,7 @@ impl App {
             },
         };
         let changed = self.state.config.current_page != target;
-        if !self.switch_page(target.as_deref(), "CLI") {
+        if !self.switch_page(target.as_deref(), None, "CLI") {
             return Err(IpcError::invalid_value(
                 "no such page",
                 &["<page name, number or id from page list>"],

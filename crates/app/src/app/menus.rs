@@ -557,7 +557,7 @@ impl App {
             {
                 let index = (c - CMD_PAGE_BASE) as usize;
                 if let Some(id) = self.state.config.pages.get(index).map(|p| p.id.clone()) {
-                    self.switch_page(Some(&id), "tray menu");
+                    self.switch_page(Some(&id), None, "tray menu");
                 }
             }
             CMD_PEEK => self.queue.push(Command::TogglePeek),
