@@ -190,6 +190,20 @@ pub enum PageCmd {
         #[arg(help = "page name, number or id")]
         page: String,
     },
+    /// A page drag: down, then move, then let go (what the wheel drag sends)
+    #[command(after_help = "Example: pecofence-cli page drag --dx -400")]
+    Drag {
+        /// How far the hand went sideways; the drag starts when the first move comes and
+        /// ends when `--end` is passed
+        #[arg(long, allow_hyphen_values = true, default_value_t = 0)]
+        dx: i32,
+        /// The hand went down (the drag begins)
+        #[arg(long)]
+        start: bool,
+        /// Let go: the page turns, or goes back
+        #[arg(long)]
+        end: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]

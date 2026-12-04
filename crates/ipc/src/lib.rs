@@ -106,6 +106,16 @@ pub enum Method {
     /// [`PagesDto`].
     #[serde(rename = "pages.delete")]
     PagesDelete { page: String },
+    /// 桌面分页: the hand went down on the desktop or a fence, a page drag may follow.
+    #[serde(rename = "pages.dragStart")]
+    PagesDragStart,
+    /// 桌面分页: the hand moved `dx` px sideways with the wheel held: the page follows it.
+    #[serde(rename = "pages.drag")]
+    PagesDrag { dx: i32 },
+    /// 桌面分页: the wheel let go after `dx` px: far enough turns the page, a press without a
+    /// drag turns to the next one, anything shorter goes back.
+    #[serde(rename = "pages.dragEnd")]
+    PagesDragEnd { dx: i32 },
     /// Fences of the active layout (the current monitor set). Result: `[FenceDto]`.
     #[serde(rename = "fences.list")]
     FencesList,

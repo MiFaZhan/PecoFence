@@ -828,6 +828,22 @@ impl App {
             Method::PagesSwitch { page } => self.ipc_switch_page(page.as_deref()),
             Method::PagesCreate { name } => self.ipc_create_page(name),
             Method::PagesDelete { page } => self.ipc_delete_page(page),
+            Method::PagesDragStart => {
+                self.page_drag_start();
+                Ok(mutation(true, None, Value::Null))
+            }
+            Method::PagesDrag { dx } => {
+                self.page_drag(*dx);
+                Ok(mutation(true, None, Value::Null))
+            }
+            Method::PagesDragEnd { dx } => {
+                self.page_drag_end(*dx);
+                Ok(mutation(
+                    true,
+                    None,
+                    serde_json::to_value(self.pages_dto()).unwrap_or(Value::Null),
+                ))
+            }
             Method::FencesList => {
                 let list: Vec<FenceDto> = self
                     .state

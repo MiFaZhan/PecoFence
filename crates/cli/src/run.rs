@@ -85,6 +85,15 @@ pub fn run(ctx: &Ctx, command: Command) -> Result<Reply, IpcError> {
             PageCmd::Switch { page } => ctx.call(Method::PagesSwitch { page: Some(page) }),
             PageCmd::Create { name } => ctx.call(Method::PagesCreate { name }),
             PageCmd::Delete { page } => ctx.call(Method::PagesDelete { page }),
+            PageCmd::Drag { dx, end, start } => {
+                if start {
+                    ctx.call(Method::PagesDragStart)
+                } else if end {
+                    ctx.call(Method::PagesDragEnd { dx })
+                } else {
+                    ctx.call(Method::PagesDrag { dx })
+                }
+            }
         },
         Command::Describe { schema } => describe::run(schema.as_deref()).map(Reply::new),
         Command::Skill => {
