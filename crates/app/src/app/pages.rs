@@ -253,6 +253,7 @@ impl App {
         };
         let gap = self.state.config.settings.snapping.gap_px;
         let mut moved = 0usize;
+        let mut travel = 0i32;
         for fence in self.state.host_fences() {
             let was = on(&fence.pages, from);
             let now = on(&fence.pages, to);
@@ -279,6 +280,7 @@ impl App {
                 right: home.right + direction * width,
                 bottom: home.bottom,
             };
+            travel = width;
             if now {
                 // Standing off the monitor from the flip before: bring it in from that edge.
                 w.restore_geometry(away, fence.rolled_up, self.state.fence_expanded_px(&fence));
@@ -292,7 +294,13 @@ impl App {
             self.page_slide_until =
                 Some(std::time::Instant::now() + std::time::Duration::from_millis(600));
         }
-        tracing::info!(moved, direction, reason, "desktop pages slide");
+        tracing::info!(
+            moved,
+            direction,
+            travel,
+            reason,
+            "desktop pages slide (travel px per fence)"
+        );
     }
 }
 
