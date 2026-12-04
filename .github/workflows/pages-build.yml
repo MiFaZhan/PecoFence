@@ -44,11 +44,15 @@ jobs:
           Start-Process -FilePath $dst -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER" -Wait
           $iscc = $env:LOCALAPPDATA + "\Programs\Inno Setup 7\ISCC.exe"
           if (-not (Test-Path $iscc)) { throw "Inno Setup 7 not installed" }
-          & $iscc --version
+          Write-Output ("ISCC 7: " + (Get-Item $iscc).VersionInfo.FileVersion)
 
       - name: Build and package the installer
         shell: pwsh
-        run: ./scripts/make-windows.ps1 -Format Installer
+        run: |
+          # The runners ship Inno Setup 6 on PATH, and scripts/find-iscc.ps1 takes PATH first:
+          # hand it the 7 we installed instead.
+          $iscc = $env:LOCALAPPDATA + "\Programs\Inno Setup 7\ISCC.exe"
+          ./scripts/make-windows.ps1 -Format Installer -Iscc $iscc
 
       - name: Show what was built
         shell: pwsh
