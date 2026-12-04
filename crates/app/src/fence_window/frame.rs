@@ -166,6 +166,15 @@ impl FrameHandle {
             let _ = window::move_window_to(hwnd, to.0, to.1);
         }
         if done {
+            // 桌面分页: a page slide is not a user move; the log says where the window
+            // really landed, so a fence pulled back by a later layout shows up here.
+            let landed = window::window_rect(hwnd);
+            tracing::info!(
+                fence = %self.id,
+                x = landed.left,
+                y = landed.top,
+                "fence glide finished"
+            );
             let handles = self.view.borrow_mut().as_mut().and_then(|v| {
                 let notify = v.glide.take()?.notify;
                 Some((notify, v.queue.clone(), v.behavior.clone()))
