@@ -558,6 +558,14 @@ impl App {
             self.page_slide_until =
                 Some(std::time::Instant::now() + std::time::Duration::from_millis(600));
         }
+        // What the windows really have: a drag is only visible if these moved.
+        let live: Vec<(String, i32)> = self
+            .fences
+            .iter()
+            .filter(|(_, w)| !w.is_desktop_arranged())
+            .filter_map(|(id, w)| Some((format!("{id:.8}"), w.rect().left)))
+            .collect();
+        tracing::info!(dx, moved, ?live, "page drag placed the pair");
     }
 
     /// 桌面分页: a drag that did not turn the page: every fence goes back to its saved place.
