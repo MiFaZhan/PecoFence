@@ -332,7 +332,8 @@ impl App {
                     .is_some_and(|a| a.quick_hides(w.hwnd(), self.windows_desktop));
                 if held {
                     // Where its page has it, so the next double-click shows it in the right
-                    // place — without being seen meanwhile.
+                    // place — without being seen meanwhile. Its saved size goes with the place:
+                    // a bare move kept whatever size the last animation left it at.
                     w.settle_for_drag();
                     w.place_now(home);
                     w.set_off_desktop(true);
