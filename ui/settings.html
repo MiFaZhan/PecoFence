@@ -2438,7 +2438,8 @@
       if (on) quietTimer = setTimeout(() => { quiet = true; r.render(); }, 3000);
     }
     r.render = () => {
-      const v = state && view();
+      let v = null;
+      try { v = state ? view() : null; } catch (e) { v = null; }
       if (!v) return;
       if (!v.on && r.recording) r.stop();
       box.disabled = winBox.disabled = !v.on;
@@ -2581,6 +2582,8 @@
     const h = which === 'prev' ? p.prevHotkey : p.nextHotkey;
     return { on: true, keys: h && h.text, help: which === 'prev' ? t("按它切到上一页") : t("按它切到下一页") };
   });
+  // renderPages runs before the first state arrives: the recorders' own view returns null then
+  // and the page is drawn again on the state message.
   const prevRecorder = pageRecorder('pagePrevHotkey', 'prev');
   const nextRecorder = pageRecorder('pageNextHotkey', 'next');
   prevRecorder.extra = { which: 'prev' };
@@ -2633,8 +2636,7 @@
       card.append(go, rename, del);
       list.appendChild(card);
     }
-    prevRecorder.render();
-    nextRecorder.render();
+    if (state) { prevRecorder.render(); nextRecorder.render(); }
   }
   document.getElementById('pageAdd').onclick = () => {
     const name = prompt(t("新页的名字"), '');
