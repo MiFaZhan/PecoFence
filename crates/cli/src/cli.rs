@@ -111,6 +111,14 @@ pub enum Command {
         #[command(subcommand)]
         cmd: PeekCmd,
     },
+    /// Put every fence away, or bring them back (what a double-click on the empty desktop does)
+    #[command(
+        after_help = "Example: pecofence-cli fences hide\n         pecofence-cli fences show"
+    )]
+    Fences {
+        #[command(subcommand)]
+        cmd: FencesCmd,
+    },
     /// Show the Windows desktop for a while (hide every fence, show the Windows desktop icons)
     #[command(name = "windows-desktop")]
     WindowsDesktop {
@@ -722,6 +730,14 @@ pub enum PeekCmd {
     /// End Peek
     #[command(after_help = "Example: pecofence-cli peek end")]
     End,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum FencesCmd {
+    /// Put every fence away (快速隐藏)
+    Hide,
+    /// Bring the fences back
+    Show,
 }
 
 #[derive(Subcommand, Debug)]

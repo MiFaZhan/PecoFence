@@ -1193,6 +1193,8 @@ impl App {
                     )
                     .hint("Retry in a moment"));
                 };
+                // `hidden` is whether the fences are away now; `visible` is what was asked for.
+                // Toggle only when they are not already in that state.
                 if hidden == *visible {
                     self.toggle_all_fences("pecofence-cli");
                 }

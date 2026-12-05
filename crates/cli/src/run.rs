@@ -9,8 +9,9 @@ use serde_json::{Value, json};
 
 use crate::cli::split_set_args;
 use crate::cli::{
-    BackupCmd, Command, ConfigCmd, FenceCmd, ItemCmd, MonitorCmd, PageCmd, PeekCmd, RuleAddArgs,
-    RuleCmd, SettingsCmd, SmartArgs, SnapshotCmd, VirtualDesktopCmd, WindowsDesktopCmd,
+    BackupCmd, Command, ConfigCmd, FenceCmd, FencesCmd, ItemCmd, MonitorCmd, PageCmd, PeekCmd,
+    RuleAddArgs, RuleCmd, SettingsCmd, SmartArgs, SnapshotCmd, VirtualDesktopCmd,
+    WindowsDesktopCmd,
 };
 use crate::output::{Reply, Style};
 use crate::{client, describe, local, output};
@@ -154,6 +155,10 @@ pub fn run(ctx: &Ctx, command: Command) -> Result<Reply, IpcError> {
             cmd: PeekCmd::Start { search: Some(text) },
         } => ctx.call(Method::PeekSearch { text }),
         Command::Peek { cmd: PeekCmd::End } => ctx.call(Method::PeekEnd),
+        Command::Fences { cmd } => match cmd {
+            FencesCmd::Hide => ctx.call(Method::FencesSetVisible { visible: false }),
+            FencesCmd::Show => ctx.call(Method::FencesSetVisible { visible: true }),
+        },
         Command::WindowsDesktop {
             cmd: WindowsDesktopCmd::Start,
         } => ctx.call(Method::WindowsDesktopStart),
