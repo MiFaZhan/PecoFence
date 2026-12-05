@@ -1206,7 +1206,9 @@ impl App {
                 Ok(json!({ "changed": true }))
             }
 
-            Method::ItemsMove { items, to } => self.ipc_move_items(items, to),
+            Method::ItemsMove { items, to, page } => {
+                self.ipc_move_items(items, to, page.as_deref())
+            }
             Method::ItemsPlanMove { items, to } => {
                 let (to, plan) = self.plan_item_move(items, to)?;
                 let moving: Vec<&ItemMovePlanDto> = plan
@@ -2832,7 +2834,7 @@ impl App {
         Ok((to, plan))
     }
 
-    fn ipc_move_items(&mut self, items: &[String], to: &str) -> IpcResult {
+    fn ipc_move_items(&mut self, items: &[String], to: &str, page: Option<&str>) -> IpcResult {
         let (to, plan) = self.plan_item_move(items, to)?;
         let accepted: Vec<ItemId> = plan
             .iter()
@@ -2873,6 +2875,22 @@ impl App {
         // undoes the user's); a real file move is one, noted when it has finished: its record
         // is in Windows' undo list, which Ctrl+Z in a fence hands file steps to.
         self.move_items_unrecorded(&accepted, to);
+        // 桌面分页: `--page` binds the icons to a page; `--page ""` puts them on every page.
+        if let Some(page) = page {
+            let bound = if page.is_empty() {
+                None
+            } else {
+                match self.resolve_page_spec(page) {
+                    Ok(id) => Some(id),
+                    Err(message) => {
+                        return Err(IpcError::invalid_value(message, &["<page from page list>"])
+                            .hint("Run `pecofence-cli page list`"));
+                    }
+                }
+            };
+            self.state.set_icon_pages(&accepted, bound.as_deref());
+            self.arrange_desktop_fence();
+        }
         self.push_settings_state();
         Ok(mutation(
             true,

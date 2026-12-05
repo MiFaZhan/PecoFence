@@ -268,7 +268,14 @@ pub enum Method {
     /// an automatic layout snapshot (`snapshotId`). Result:
     /// `{changed, moved: n, to: uuid, fileMove, skipped: [ItemMovePlanDto], snapshotId?}`.
     #[serde(rename = "items.move")]
-    ItemsMove { items: Vec<String>, to: String },
+    ItemsMove {
+        items: Vec<String>,
+        to: String,
+        /// 桌面分页: bind the icons to this page (a `pages.list` id or name); omitted = leave
+        /// their page as it is, `""` = every page.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page: Option<String>,
+    },
     /// What `items.move` with the same params would do, without doing anything (the CLI's
     /// `item move --dry-run`). A separate method so an older app answers "unknown method"
     /// instead of ignoring a dry-run flag and moving. Result:
@@ -772,6 +779,7 @@ mod tests {
             Method::ItemsMove {
                 items: vec!["C:\\x.pdf".into()],
                 to: "Docs".into(),
+                page: None,
             },
             Method::FencesFit {
                 fence: "Work".into(),

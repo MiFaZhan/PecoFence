@@ -463,7 +463,8 @@ pub enum ItemCmd {
         #[arg(long, value_name = "BOOL", default_value_t = true, action = clap::ArgAction::Set)]
         keep_ext: bool,
     },
-    /// Move items into a fence (into or out of a folder portal moves the real files)
+    /// Move items into a fence (into or out of a folder portal moves the real files). With
+    /// 桌面分页 on, `--page` also binds them to a page.
     #[command(
         after_help = "Example: pecofence-cli item move --glob \"*.pdf\" --to Docs\n         pecofence-cli item move \"C:\\Users\\me\\Desktop\\report.pdf\" Steam --to Work\n         pecofence-cli item move --glob \"*.jpg\" --from Games --to Pictures --dry-run\n\n--dry-run lists per item: membership (icon only), fileMove (a real move, with destination),\nnone, or skip (reason exists / notAFile). A name that already exists at the destination is\nskipped by the real move too, instead of opening Explorer's replace dialog. Files moved through a\nportal arrive a moment after the reply: list the fence again to see them."
     )]
@@ -485,6 +486,9 @@ pub enum ItemCmd {
             help = "Destination fence (id, id prefix, or title)"
         )]
         to: String,
+        /// 桌面分页: also bind the icons to this page (empty string = every page)
+        #[arg(long, value_name = "PAGE")]
+        page: Option<String>,
         /// Only report what would happen (per item: action, destination, skip reason)
         #[arg(long)]
         dry_run: bool,

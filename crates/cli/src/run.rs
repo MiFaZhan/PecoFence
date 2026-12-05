@@ -669,6 +669,7 @@ fn run_item(ctx: &Ctx, cmd: ItemCmd) -> Result<Reply, IpcError> {
             glob,
             from,
             to,
+            page,
             dry_run,
         } => {
             let items = match glob {
@@ -698,7 +699,7 @@ fn run_item(ctx: &Ctx, cmd: ItemCmd) -> Result<Reply, IpcError> {
                 // A method of its own: an older app refuses it instead of moving.
                 return ctx.call(Method::ItemsPlanMove { items, to });
             }
-            ctx.call(Method::ItemsMove { items, to })
+            ctx.call(Method::ItemsMove { items, to, page })
         }
     }
 }
