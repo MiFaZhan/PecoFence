@@ -2853,7 +2853,7 @@ impl App {
             ?items,
             ?page,
             ?bound,
-            plan = plan.len(),
+            plan = ?plan.iter().map(|m| (m.action.as_str(), m.name.as_str())).collect::<Vec<_>>(),
             to = %to,
             "items.move: plan"
         );
