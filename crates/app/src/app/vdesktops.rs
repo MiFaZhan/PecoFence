@@ -181,9 +181,13 @@ impl App {
         let mut held = Vec::new();
         for (id, w) in &self.fences {
             w.set_desktop_mark(self.desktop_tip(*id, &labels));
-            // A virtual desktop hides a fence where it stands; a 桌面分页 page slides it off the
-            // monitor instead. The page's own path already marked those, so this only answers
-            // for the desktops — answering for pages too faded them out before they slid.
+            // 桌面分页 owns the fences of the other pages: `slide_pages` moves them off the
+            // monitor and marks them, and it runs before this. Touching them here put them back
+            // at their own place (`show`) or cleared the mark (`set_off_desktop(false)`), which
+            // left the fences of every page on screen at once.
+            if !self.on_current_page(*id) {
+                continue;
+            }
             let off = !self.on_current_desktop(*id);
             if !w.set_off_desktop(off) {
                 continue;
