@@ -443,6 +443,9 @@ impl App {
             }
         }
         self.reflow_pushed();
+        // 桌面分页: the hand's latest place joins this frame's batch, with everything else that
+        // moves in it.
+        self.apply_page_drag();
         self.apply_frame_positions();
         // Peek dimmer: a layered window, so its alpha is a client tween ticked here. The last
         // frame writes the clear alpha before the windows are torn down.

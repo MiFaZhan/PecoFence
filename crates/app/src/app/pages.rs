@@ -501,15 +501,32 @@ impl App {
         let Some(drag) = self.page_drag.as_mut() else {
             return;
         };
+        drag.dx = dx;
         if dx.abs() < PAGE_DRAG_SLOP_PX {
             return;
         }
-        drag.dx = dx;
-        let travel = drag.travel;
-        let Some(next) = self.neighbour_page(dx) else {
+        // The hand reports far more often than the screen can show it: the place is kept and
+        // the frames draw the latest one (`apply_page_drag`), so ten reports inside one frame
+        // move the fences once.
+        self.page_drag_pending = true;
+        self.ctx.frames.request();
+    }
+
+    /// Inside a frame: move the page to the hand's latest place, once.
+    pub(super) fn apply_page_drag(&mut self) {
+        if !std::mem::take(&mut self.page_drag_pending) {
+            return;
+        }
+        let Some(drag) = self.page_drag else {
             return;
         };
-        self.place_drag_pair(dx, travel, &next);
+        if drag.dx.abs() < PAGE_DRAG_SLOP_PX {
+            return;
+        }
+        let Some(next) = self.neighbour_page(drag.dx) else {
+            return;
+        };
+        self.place_drag_pair(drag.dx, drag.travel, &next);
     }
 
     /// 桌面分页: the hand let go. Far enough turns the page; a press without a drag turns to
@@ -518,6 +535,9 @@ impl App {
         let Some(drag) = self.page_drag.take() else {
             return;
         };
+        // A frame still owed the hand's place must not draw it after the release: the pages
+        // would jump back to the drag for one frame and then settle.
+        self.page_drag_pending = false;
         // A turn takes a real swipe: a short drag peeks at the next page and goes back.
         let commit = if drag.travel > 0 {
             (drag.travel * PAGE_DRAG_COMMIT_PERCENT / 100).max(PAGE_DRAG_COMMIT_MIN_PX)

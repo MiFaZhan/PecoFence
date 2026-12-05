@@ -785,6 +785,8 @@ pub struct App {
     page_slide_until: Option<Instant>,
     /// 桌面分页: the hand is down and dragging a page sideways.
     page_drag: Option<crate::app::pages::PageDrag>,
+    /// 桌面分页: the hand moved since the last frame; the next one draws where it is.
+    page_drag_pending: bool,
     /// The chosen shortcut last found taken, so a lasting conflict is told once.
     windows_desktop_hotkey_taken: Option<Hotkey>,
     /// Items put on the clipboard with 剪切 (drawn dimmed) and the clipboard sequence number at
@@ -2576,6 +2578,7 @@ impl App {
             page_dots: None,
             page_slide_until: None,
             page_drag: None,
+            page_drag_pending: false,
             windows_desktop_hotkey_taken: None,
             desktop_unavailable: false,
             lnk_held: HashMap::new(),
