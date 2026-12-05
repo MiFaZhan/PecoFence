@@ -124,8 +124,10 @@ pub(super) fn on_mmiddlemove(h: &HandlerCtx) -> Option<isize> {
     };
     let at = window::cursor_pos();
     let dx = at.x - sx;
-    // One command per 8 px: a mouse reports far more often than a page can be drawn.
-    if (dx - last).abs() < 8 {
+    // Noted, not pushed: a mouse reports far more often than a page can be drawn, and the App
+    // takes the latest place when it draws a frame. `last` stays the last value pushed, which
+    // is only read to keep a still pointer from waking the queue at all.
+    if dx == last {
         return None;
     }
     if let Some(v) = h.view.borrow_mut().as_mut() {

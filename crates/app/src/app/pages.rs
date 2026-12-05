@@ -541,9 +541,9 @@ impl App {
             0
         };
         if delta == 0 {
-            // Not far enough: the page that peeped in goes back out, and the one on screen
-            // comes home.
-            self.restore_pages_after_drag();
+            // Not far enough: the page that peeped in goes back out on the side it came from,
+            // at once, and the one on screen comes home.
+            self.restore_pages_after_drag(drag.dx);
             return;
         }
         self.step_page(delta, "drag");
@@ -609,8 +609,18 @@ impl App {
                 right: home.right + shift,
                 bottom: home.bottom,
             };
-            // No glide: the hand is the clock.
-            w.set_bounds(to);
+            // No glide: the hand is the clock. Inside a frame the move joins the frame's batch,
+            // so every fence and its shadow land in the same composed frame instead of each
+            // SetWindowPos reaching the screen on its own.
+            let pos = pecofence_platform::window::WindowPos {
+                hwnd: w.hwnd(),
+                x: to.left,
+                y: to.top,
+                size: None,
+            };
+            if !self.ctx.behavior.defer_position(pos) {
+                let _ = pecofence_platform::window::move_window_to(w.hwnd(), to.left, to.top);
+            }
             moved += 1;
         }
         if moved > 0 {
@@ -629,7 +639,7 @@ impl App {
 
     /// 桌面分页: a drag that did not turn the page: every fence glides back to its saved place,
     /// so a short drag shows the peek and then settles instead of jumping.
-    fn restore_pages_after_drag(&mut self) {
+    fn restore_pages_after_drag(&mut self, dx: i32) {
         let gap = self.state.config.settings.snapping.gap_px;
         let current = self.state.config.current_page.clone();
         let pages = self.state.config.pages.clone();
@@ -662,15 +672,19 @@ impl App {
                     w.set_bounds(home);
                 }
             } else {
+                // The neighbour came in from the side the hand went (a drag to the left brings
+                // it in on the left), so it goes back out on that side. Gliding it to the other
+                // one dragged it across the whole screen, which is the ghost that flashed.
+                let side = if dx < 0 { -width } else { width };
                 let away = pecofence_platform::RECT {
-                    left: home.left + width,
+                    left: home.left + side,
                     top: home.top,
-                    right: home.right + width,
+                    right: home.right + side,
                     bottom: home.bottom,
                 };
-                if !w.glide_to(away) {
-                    w.set_bounds(away);
-                }
+                // No glide: it must be gone from the screen by the next frame, not travel
+                // across it. The page coming home is the only thing that moves.
+                w.set_bounds(away);
             }
         }
         self.page_slide_until =

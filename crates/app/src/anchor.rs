@@ -462,6 +462,9 @@ pub struct DesktopAnchor {
     pub on_desktop_page_drag_end: Option<Box<dyn Fn(i32)>>,
     /// Where the wheel was pressed and is being held (桌面分页: 中键左右拖).
     middle_start: Option<POINT>,
+    /// The hand's latest place while it drags a page: the App reads it once a frame instead of
+    /// once per raw-input report.
+    page_drag_dx: Option<i32>,
     /// The last refused placement above the host (window above it, HRESULT), logged once until
     /// the cause changes or the placement works again.
     anchor_refused: Option<(isize, i32)>,
@@ -699,6 +702,7 @@ impl DesktopAnchor {
             on_desktop_page_drag: None,
             on_desktop_page_drag_end: None,
             middle_start: None,
+            page_drag_dx: None,
             anchor_refused: None,
             topmost_refused: false,
             placed_above: None,
@@ -2022,14 +2026,18 @@ impl DesktopAnchor {
             }
         }
         // The hand moves with the wheel held: the page follows it, px by px.
+        // A raw-input report comes for every pixel the pointer crosses, far more often than a
+        // frame: the hand's place is noted, and the App takes the latest one when it draws.
         if self.middle_start.is_some()
             && !buttons.middle_down
             && !buttons.middle_up
             && let Some(start) = self.middle_start
-            && let Some(callback) = self.on_desktop_page_drag.as_ref()
         {
             let at = window::cursor_pos();
-            callback(at.x - start.x);
+            self.page_drag_dx = Some(at.x - start.x);
+            if let Some(callback) = self.on_desktop_page_drag.as_ref() {
+                callback(at.x - start.x);
+            }
         }
         if buttons.middle_up
             && let Some(start) = self.middle_start.take()

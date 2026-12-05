@@ -17,8 +17,9 @@ const DOTS_H: i32 = 34;
 const BOTTOM_GAP: i32 = 18;
 /// The page on screen: white. The others: the same white, dimmed, so they read as the pages
 /// beside it rather than as disabled dots.
-const DOT_ON: [f32; 4] = [1.0, 1.0, 1.0, 0.97];
-const DOT_OFF: [f32; 4] = [1.0, 1.0, 1.0, 0.45];
+/// Premultiplied: white at these alphas, so the colour channels carry the alpha already.
+const DOT_ON: [f32; 4] = [0.97, 0.97, 0.97, 0.97];
+const DOT_OFF: [f32; 4] = [0.45, 0.45, 0.45, 0.45];
 /// A hairline just outside each dot, so it keeps an edge on a pale wallpaper.
 const DOT_RIM: [f32; 4] = [0.0, 0.0, 0.0, 0.22];
 /// A soft shadow under each dot: the dots sit on the wallpaper, not in a box.
@@ -162,12 +163,16 @@ fn sample(fx: f32, fy: f32, dot_x: &[f32], current: usize, radius: f32, cy: f32)
 }
 
 /// `over` on top of `under`, both premultiplied.
-fn mix(under: [f32; 4], over: [f32; 4], alpha: f32) -> [f32; 4] {
-    let a = over[3] * alpha;
+/// `over` on top of `under`, both premultiplied, with `coverage` scaling `over` (a soft edge).
+/// The colours in [`DOT_ON`] and the rest are written premultiplied, so the red, green and
+/// blue channels are scaled by their own alpha here — and the result stays premultiplied, which
+/// is what `LayeredImage` takes.
+fn mix(under: [f32; 4], over: [f32; 4], coverage: f32) -> [f32; 4] {
+    let a = over[3] * coverage;
     [
-        over[0] * alpha + under[0] * (1.0 - a),
-        over[1] * alpha + under[1] * (1.0 - a),
-        over[2] * alpha + under[2] * (1.0 - a),
+        over[0] * coverage + under[0] * (1.0 - a),
+        over[1] * coverage + under[1] * (1.0 - a),
+        over[2] * coverage + under[2] * (1.0 - a),
         a + under[3] * (1.0 - a),
     ]
 }
