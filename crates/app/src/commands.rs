@@ -648,10 +648,6 @@ pub enum Command {
     PageFlip(isize),
     /// 桌面分页: the wheel went down on the desktop or a fence — a page drag may follow.
     PageDragStart,
-    /// 桌面分页: the hand moved `dx` px sideways with the wheel held: the page follows it.
-    PageDrag {
-        dx: i32,
-    },
     /// 桌面分页: the wheel let go after `dx` px: the page turns, or goes back.
     PageDragEnd {
         dx: i32,

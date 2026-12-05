@@ -462,6 +462,8 @@ pub struct DesktopAnchor {
     pub on_desktop_page_drag_end: Option<Box<dyn Fn(i32)>>,
     /// Where the wheel was pressed and is being held (桌面分页: 中键左右拖).
     middle_start: Option<POINT>,
+    /// The hand's latest place, shared with the fences' entry and read by the App once a frame.
+    pub page_drag_slot: Option<std::rc::Rc<std::cell::Cell<Option<i32>>>>,
     /// The last refused placement above the host (window above it, HRESULT), logged once until
     /// the cause changes or the placement works again.
     anchor_refused: Option<(isize, i32)>,
@@ -699,6 +701,7 @@ impl DesktopAnchor {
             on_desktop_page_drag: None,
             on_desktop_page_drag_end: None,
             middle_start: None,
+            page_drag_slot: None,
             anchor_refused: None,
             topmost_refused: false,
             placed_above: None,
@@ -2022,16 +2025,17 @@ impl DesktopAnchor {
             }
         }
         // The hand moves with the wheel held: the page follows it, px by px. A raw-input report
-        // comes for every pixel the pointer crosses, far more often than a frame, so the App
-        // keeps the latest place and moves the fences once per frame (`App::page_drag`).
+        // comes for every pixel the pointer crosses, far more often than a frame, so the place
+        // goes into the shared slot and the App draws the newest one once a frame
+        // (`App::apply_page_drag`).
         if self.middle_start.is_some()
             && !buttons.middle_down
             && !buttons.middle_up
             && let Some(start) = self.middle_start
-            && let Some(callback) = self.on_desktop_page_drag.as_ref()
+            && let Some(slot) = self.page_drag_slot.as_ref()
         {
             let at = window::cursor_pos();
-            callback(at.x - start.x);
+            slot.set(Some(at.x - start.x));
         }
         if buttons.middle_up
             && let Some(start) = self.middle_start.take()

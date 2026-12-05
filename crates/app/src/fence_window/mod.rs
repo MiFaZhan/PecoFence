@@ -227,6 +227,10 @@ pub struct Behavior {
     /// about (`Command::DragOverDesktop`) and the title of the fence beside it that takes
     /// icons let go there (`App::fence_beside`), if one does.
     pub drag_beside: std::cell::RefCell<Option<((i32, i32), Option<String>)>>,
+    /// 桌面分页: the hand's latest place while a page is dragged, whichever entry saw it (the
+    /// desktop's raw input or a fence's mouse). Only the newest value matters — the App takes it
+    /// once a frame — so both entries overwrite this and neither queues a command per report.
+    pub page_drag_dx: std::rc::Rc<std::cell::Cell<Option<i32>>>,
     /// Explorer's "Single-click to open an item (point to select)": resting the pointer on an
     /// item selects it and a click opens it, as on the desktop. Refreshed on WM_SETTINGCHANGE.
     pub single_click: std::cell::Cell<bool>,

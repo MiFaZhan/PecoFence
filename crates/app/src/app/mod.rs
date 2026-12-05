@@ -785,8 +785,6 @@ pub struct App {
     page_slide_until: Option<Instant>,
     /// 桌面分页: the hand is down and dragging a page sideways.
     page_drag: Option<crate::app::pages::PageDrag>,
-    /// 桌面分页: the hand moved since the last frame; the next one draws where it is.
-    page_drag_pending: bool,
     /// The chosen shortcut last found taken, so a lasting conflict is told once.
     windows_desktop_hotkey_taken: Option<Hotkey>,
     /// Items put on the clipboard with 剪切 (drawn dimmed) and the clipboard sequence number at
@@ -2355,6 +2353,7 @@ impl App {
                 compact_rolled: std::cell::Cell::new(state.config.settings.roll_up.compact_rolled),
                 wheel_lines: std::cell::Cell::new(sysparams::wheel_scroll_lines()),
                 drag_beside: std::cell::RefCell::new(None),
+                page_drag_dx: std::rc::Rc::new(std::cell::Cell::new(None)),
                 single_click: std::cell::Cell::new(
                     pecofence_platform::shell_icons::single_click_open(),
                 ),
@@ -2578,7 +2577,6 @@ impl App {
             page_dots: None,
             page_slide_until: None,
             page_drag: None,
-            page_drag_pending: false,
             windows_desktop_hotkey_taken: None,
             desktop_unavailable: false,
             lnk_held: HashMap::new(),
@@ -2675,10 +2673,9 @@ impl App {
             let drag_queue = app.queue.clone();
             a.on_desktop_page_drag_start =
                 Some(Box::new(move || drag_queue.push(Command::PageDragStart)));
-            let drag_queue = app.queue.clone();
-            a.on_desktop_page_drag = Some(Box::new(move |dx| {
-                drag_queue.push(Command::PageDrag { dx })
-            }));
+            // The hand's place goes straight into the shared slot the frames read: queueing a
+            // command per raw-input report is what made a drag stutter.
+            a.page_drag_slot = Some(app.ctx.behavior.page_drag_dx.clone());
             let drag_queue = app.queue.clone();
             a.on_desktop_page_drag_end = Some(Box::new(move |dx| {
                 drag_queue.push(Command::PageDragEnd { dx })
@@ -4077,7 +4074,6 @@ impl App {
             Command::TogglePeek => self.toggle_peek(),
             Command::PageFlip(delta) => self.page_gesture(delta),
             Command::PageDragStart => self.page_drag_start(),
-            Command::PageDrag { dx } => self.page_drag(dx),
             Command::PageDragEnd { dx } => self.page_drag_end(dx),
             Command::EndPeek(reason) => self.end_peek(reason),
             Command::PeekDragStarted => self.peek_drag(true),

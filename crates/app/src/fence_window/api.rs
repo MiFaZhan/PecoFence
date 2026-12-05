@@ -913,6 +913,41 @@ impl FenceWindow {
         self.with_view(|v| v.placing = false);
     }
 
+    /// 桌面分页: where the hand put the fence, without an animation. A drag is the clock, so the
+    /// window goes there now — but through `place_window`, which ends a glide still running
+    /// (a bounce being re-dragged) and settles the height animation, or the old tween pulls the
+    /// window back a frame later.
+    /// 桌面分页: a running glide (a bounce the hand caught again) and a height animation would
+    /// pull the window back a frame after the drag put it somewhere. Ends them.
+    pub fn settle_for_drag(&self) {
+        if let Some(mut v) = self.view.borrow_mut().as_mut() {
+            v.glide = None;
+            v.height_anim = None;
+            v.reveal_after_height = false;
+            v.pending_place = None;
+            v.placing = true;
+        }
+    }
+
+    pub fn place_now(&self, r: RECT) {
+        if self.is_desktop_arranged() {
+            self.arrange_desktop(false);
+            return;
+        }
+        // Not deferred: the hand's frame is the one that draws it.
+        if let Some(mut v) = self.view.borrow_mut().as_mut() {
+            v.glide = None;
+            v.height_anim = None;
+            v.reveal_after_height = false;
+            v.pending_place = None;
+            v.placing = true;
+        }
+        let _ = self
+            .window
+            .set_bounds(r.left, r.top, r.right - r.left, r.bottom - r.top);
+        self.with_view(|v| v.placing = false);
+    }
+
     /// A tab split/undo supplies complete geometry. Settle any hover expansion first
     /// so its old tween cannot pull the detached or restored window back on later frames.
     pub fn restore_geometry(&self, mut rect: RECT, rolled: bool, expanded_h: i32) {

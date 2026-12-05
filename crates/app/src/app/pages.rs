@@ -237,14 +237,13 @@ impl App {
         let index = |id: Option<&str>| {
             id.and_then(|id| pages.iter().position(|p| p.id.eq_ignore_ascii_case(id)))
         };
-        // Backwards through the pages slides right, forwards slides left, as a carousel does.
-        // A flip says which way the hand went, so the last page turning round to the first one
-        // still slides the way it was dragged.
-        // The page travels the way the hand went, as the icons of a fence scroll with the
-        // wheel: dragging to the next page takes the old page with the hand.
-        let direction: i32 = match direction_hint {
-            Some(d) if d > 0 => 1,
-            Some(d) if d < 0 => -1,
+        // A carousel: the page leaving goes on the way the hand pushed it, and the page coming
+        // in arrives from behind the hand. `out` is the leaving page's direction; the arriving
+        // one starts at `-out` and both travel the same way, so they are never seen crossing.
+        // Next page (`hint > 0`) means the hand went left, so the old page leaves left.
+        let out: i32 = match direction_hint {
+            Some(d) if d > 0 => -1,
+            Some(d) if d < 0 => 1,
             _ => match (index(from), index(to)) {
                 (Some(a), Some(b)) if b != a => {
                     if b > a {
@@ -256,6 +255,7 @@ impl App {
                 _ => return,
             },
         };
+        let direction = out;
         let on = |pages_of: &[String], page: Option<&str>| match page {
             None => true,
             Some(page) => {
@@ -306,9 +306,27 @@ impl App {
                 continue;
             }
             if now {
-                // Standing off the monitor from the flip before: bring it in from that edge.
-                w.restore_geometry(away, fence.rolled_up, self.state.fence_expanded_px(&fence));
-                w.glide_to(home);
+                // Dragged in, it stands near its place and glides home from there. Parked off
+                // the monitor, it first goes to the edge it should come in from — the side the
+                // hand did not go — and only then travels in, so both pages move the same way.
+                let near = w.rect();
+                let on_screen = near.left < home.right && near.right > home.left;
+                if !on_screen {
+                    let entry = pecofence_platform::RECT {
+                        left: home.left - out * width,
+                        top: home.top,
+                        right: home.right - out * width,
+                        bottom: home.bottom,
+                    };
+                    w.restore_geometry(
+                        entry,
+                        fence.rolled_up,
+                        self.state.fence_expanded_px(&fence),
+                    );
+                }
+                if !w.glide_to(home) {
+                    w.restore_geometry(home, fence.rolled_up, self.state.fence_expanded_px(&fence));
+                }
             } else {
                 w.glide_to(away);
             }
@@ -498,35 +516,34 @@ impl App {
     /// page on screen and every fence of the page next to it moves by `dx`, so the two pages
     /// are seen side by side while the hand is down, as Fences does.
     pub(super) fn page_drag(&mut self, dx: i32) {
+        // Both entries (the desktop's raw input and a fence's mouse) write one shared slot, so
+        // the App draws the newest place once a frame. Nothing is queued per report.
+        self.ctx.behavior.page_drag_dx.set(Some(dx));
+        if let Some(drag) = self.page_drag.as_mut() {
+            drag.dx = dx;
+        }
+        self.ctx.frames.request();
+    }
+
+    /// Inside a frame: move the page to the hand's latest place, once. The slot is emptied
+    /// every frame, so ten reports inside one frame are one move.
+    pub(super) fn apply_page_drag(&mut self) {
+        let Some(dx) = self.ctx.behavior.page_drag_dx.take() else {
+            return;
+        };
         let Some(drag) = self.page_drag.as_mut() else {
             return;
         };
         drag.dx = dx;
+        let dx = drag.dx;
+        let travel = drag.travel;
         if dx.abs() < PAGE_DRAG_SLOP_PX {
             return;
         }
-        // The hand reports far more often than the screen can show it: the place is kept and
-        // the frames draw the latest one (`apply_page_drag`), so ten reports inside one frame
-        // move the fences once.
-        self.page_drag_pending = true;
-        self.ctx.frames.request();
-    }
-
-    /// Inside a frame: move the page to the hand's latest place, once.
-    pub(super) fn apply_page_drag(&mut self) {
-        if !std::mem::take(&mut self.page_drag_pending) {
-            return;
-        }
-        let Some(drag) = self.page_drag else {
+        let Some(next) = self.neighbour_page(dx) else {
             return;
         };
-        if drag.dx.abs() < PAGE_DRAG_SLOP_PX {
-            return;
-        }
-        let Some(next) = self.neighbour_page(drag.dx) else {
-            return;
-        };
-        self.place_drag_pair(drag.dx, drag.travel, &next);
+        self.place_drag_pair(dx, travel, &next);
     }
 
     /// 桌面分页: the hand let go. Far enough turns the page; a press without a drag turns to
@@ -535,26 +552,31 @@ impl App {
         let Some(drag) = self.page_drag.take() else {
             return;
         };
-        // A frame still owed the hand's place must not draw it after the release: the pages
-        // would jump back to the drag for one frame and then settle.
-        self.page_drag_pending = false;
+        // A place still owed by the frame must not be drawn after the release: the pages would
+        // jump back to the drag for one frame and then settle.
+        self.ctx.behavior.page_drag_dx.set(None);
         // A turn takes a real swipe: a short drag peeks at the next page and goes back.
         let commit = if drag.travel > 0 {
             (drag.travel * PAGE_DRAG_COMMIT_PERCENT / 100).max(PAGE_DRAG_COMMIT_MIN_PX)
         } else {
             PAGE_DRAG_COMMIT_MIN_PX
         };
-        let committed = drag.dx.abs() >= commit;
+        // The release carries the pointer's real place: a last move just under the threshold
+        // followed by a release just over it would be read as a cancel, and a drag that went
+        // far and came back would be read from where it started.
+        let released = if dx != 0 { dx } else { drag.dx };
+        let committed = released.abs() >= commit;
         tracing::info!(
-            dx = drag.dx,
+            dx = released,
+            last_move = drag.dx,
             commit,
             committed,
             travel = drag.travel,
             "page drag released"
         );
         let delta: isize = if committed {
-            if drag.dx < 0 { 1 } else { -1 }
-        } else if drag.dx.abs() < PAGE_DRAG_SLOP_PX {
+            if released < 0 { 1 } else { -1 }
+        } else if released.abs() < PAGE_DRAG_SLOP_PX {
             // A press of the wheel: the next page, as before.
             1
         } else {
@@ -563,11 +585,10 @@ impl App {
         if delta == 0 {
             // Not far enough: the page that peeped in goes back out on the side it came from,
             // at once, and the one on screen comes home.
-            self.restore_pages_after_drag(drag.dx);
+            self.restore_pages_after_drag(released);
             return;
         }
         self.step_page(delta, "drag");
-        let _ = dx;
     }
 
     /// 桌面分页: the page `dx` px of drag would bring in — the one before for a drag to the
@@ -621,17 +642,30 @@ impl App {
                 right: px.right,
                 bottom: px.bottom,
             };
+            // A fence on both pages stays where it is: it is on screen before and after, so
+            // moving it with the hand would leave it off its place once the page lands.
+            if here && next {
+                continue;
+            }
             let width = page_travel_px(&home, gap);
-            let shift = if here { dx } else { dx.signum() * width + dx };
+            // A carousel: both pages travel the way the hand went. The page on screen follows
+            // the hand (`dx`), and the one coming in waits off the far edge, so dragging left
+            // brings it in from the right — `-sign(dx) * W`, which with `+ dx` is `W - |dx|`
+            // for a left drag. Putting it on the hand's own side (the old `sign(dx) * W`)
+            // stacked it behind the page being pushed and made it fly across on release.
+            let shift = if here { dx } else { -dx.signum() * width + dx };
             let to = pecofence_platform::RECT {
                 left: home.left + shift,
                 top: home.top,
                 right: home.right + shift,
                 bottom: home.bottom,
             };
-            // No glide: the hand is the clock. Inside a frame the move joins the frame's batch,
-            // so every fence and its shadow land in the same composed frame instead of each
-            // SetWindowPos reaching the screen on its own.
+            // No glide: the hand is the clock. A glide still running (a bounce caught again)
+            // is ended first, or it pulls the window back a frame later.
+            w.settle_for_drag();
+            // Inside a frame the move joins the frame's batch, so every fence and its shadow
+            // land in the same composed frame instead of each SetWindowPos reaching the screen
+            // on its own.
             let pos = pecofence_platform::window::WindowPos {
                 hwnd: w.hwnd(),
                 x: to.left,
@@ -639,7 +673,7 @@ impl App {
                 size: None,
             };
             if !self.ctx.behavior.defer_position(pos) {
-                let _ = pecofence_platform::window::move_window_to(w.hwnd(), to.left, to.top);
+                w.place_now(to);
             }
             moved += 1;
         }
@@ -663,6 +697,10 @@ impl App {
         let gap = self.state.config.settings.snapping.gap_px;
         let current = self.state.config.current_page.clone();
         let pages = self.state.config.pages.clone();
+        // Only the two pages the hand actually moved: the page on screen and its neighbour.
+        // Every other page was already parked off the monitor and must not be touched — a
+        // second monitor beside this one would show it moving.
+        let neighbour = self.neighbour_page(dx);
         for fence in self.state.host_fences() {
             let Some(w) = self.fences.get(&fence.id) else {
                 continue;
@@ -686,16 +724,23 @@ impl App {
                 .pages
                 .iter()
                 .any(|p| pages.iter().any(|q| q.id.eq_ignore_ascii_case(p)));
+            let previewed = neighbour
+                .as_deref()
+                .is_some_and(|n| fence.pages.iter().any(|p| p.eq_ignore_ascii_case(n)));
+            // A fence on some third page never moved with the hand: leave it where it stands.
+            if !shows && !previewed {
+                continue;
+            }
             // Both go at once, in one frame: the neighbour off the monitor and the page on
             // screen home. A glide on this page alone left it sliding while the other had
             // already vanished, which read as the page moving by itself.
             let target = if shows || !known {
                 home
             } else {
-                // The neighbour came in from the side the hand went (a drag to the left brings
-                // it in on the left), so it goes back out on that side. Gliding it to the other
-                // one dragged it across the whole screen, which is the ghost that flashed.
-                let side = if dx < 0 { -width } else { width };
+                // Back to the far edge it came in from — the same place the drag put it
+                // (`place_drag_pair`): the side opposite the hand. Sending it to the hand's own
+                // side moved it across the whole screen, which is the ghost that flashed.
+                let side = if dx < 0 { width } else { -width };
                 pecofence_platform::RECT {
                     left: home.left + side,
                     top: home.top,
@@ -704,7 +749,9 @@ impl App {
                 }
             };
             // One batch, as the drag itself moves them: every window lands in the same composed
-            // frame, so no window is seen travelling across the screen.
+            // frame, so no window is seen travelling across the screen. Any glide still running
+            // ends first.
+            w.settle_for_drag();
             let pos = pecofence_platform::window::WindowPos {
                 hwnd: w.hwnd(),
                 x: target.left,
@@ -712,8 +759,7 @@ impl App {
                 size: None,
             };
             if !self.ctx.behavior.defer_position(pos) {
-                let _ =
-                    pecofence_platform::window::move_window_to(w.hwnd(), target.left, target.top);
+                w.place_now(target);
             }
         }
         self.page_slide_until =
