@@ -316,6 +316,17 @@ impl App {
             // the side of the monitor alone came back on the next re-anchor.
             w.mark_off_desktop(!now);
             if now {
+                // 快速隐藏 (double-click on the desktop) puts every fence away, and a page turn
+                // is the user asking to see the page: the fences of the page coming in are shown
+                // rather than slid while hidden, which left the new page empty.
+                if self
+                    .anchor
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|a| a.quick_hides(w.hwnd(), self.windows_desktop))
+                {
+                    w.show(false);
+                }
                 // Dragged in, it stands near its place and glides home from there. Parked off
                 // the monitor, it first goes to the edge it should come in from — the side the
                 // hand did not go — and only then travels in, so both pages move the same way.
