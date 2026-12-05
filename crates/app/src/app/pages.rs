@@ -24,23 +24,6 @@ impl App {
         }
         let after = self.state.config.current_page.clone();
         tracing::info!(?before, ?after, reason, "desktop page switched");
-        // A turn is the user asking to see a page, so it ends 快速隐藏 (the double-click that
-        // puts every fence away) — otherwise the page coming in stays hidden and the next
-        // double-click would *show* rather than hide. The Windows desktop mode is a separate,
-        // stronger mode and a turn does not end it.
-        if !self.windows_desktop {
-            let hidden = self
-                .anchor
-                .borrow()
-                .as_ref()
-                .is_some_and(|a| a.fences_hidden());
-            if hidden {
-                if let Some(a) = self.anchor.borrow_mut().as_mut() {
-                    a.set_fences_hidden(false, false, "desktop page turned");
-                }
-                tracing::info!(reason, "quick hide ended by a page turn");
-            }
-        }
         self.slide_pages(before.as_deref(), after.as_deref(), direction, reason);
         self.apply_desktop_visibility(reason);
         self.show_page_dots();
@@ -322,7 +305,14 @@ impl App {
                 if !w.set_off_desktop(!now) {
                     continue;
                 }
-                if now {
+                // 快速隐藏: the double-click puts every fence away, the icons of 「桌面」 too.
+                // Showing it here brought the whole icon layer back on every turn.
+                let held = self
+                    .anchor
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|a| a.quick_hides(w.hwnd(), self.windows_desktop));
+                if now && !held {
                     w.show(false);
                 }
                 moved += 1;
@@ -333,6 +323,22 @@ impl App {
             // the side of the monitor alone came back on the next re-anchor.
             w.mark_off_desktop(!now);
             if now {
+                // 快速隐藏: a turn only moves the page; whether its fences are seen is the
+                // double-click's business. Sliding a hidden one in showed it anyway.
+                let held = self
+                    .anchor
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|a| a.quick_hides(w.hwnd(), self.windows_desktop));
+                if held {
+                    // Where its page has it, so the next double-click shows it in the right
+                    // place — without being seen meanwhile.
+                    w.settle_for_drag();
+                    w.place_now(home);
+                    w.set_off_desktop(true);
+                    moved += 1;
+                    continue;
+                }
                 // Dragged in, it stands near its place and glides home from there. Parked off
                 // the monitor, it first goes to the edge it should come in from — the side the
                 // hand did not go — and only then travels in, so both pages move the same way.
