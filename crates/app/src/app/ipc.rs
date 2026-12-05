@@ -2884,8 +2884,11 @@ impl App {
             // that fence gets its page from the same call.
             if let Some(bound) = bound.as_ref() {
                 let already: Vec<ItemId> = plan.iter().map(|m| m.item).collect();
+                tracing::info!(?already, ?bound, "items.move: binding icons already there");
                 if !already.is_empty() {
                     self.state.set_icon_pages(&already, bound.as_deref());
+                    let set = self.state.item(already[0]).and_then(|i| i.page_id.clone());
+                    tracing::info!(?set, "items.move: page_id after set");
                     self.arrange_desktop_fence();
                 }
             }
