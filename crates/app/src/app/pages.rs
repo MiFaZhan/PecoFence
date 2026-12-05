@@ -338,7 +338,12 @@ impl App {
                     w.restore_geometry(home, fence.rolled_up, self.state.fence_expanded_px(&fence));
                 }
             } else {
-                w.glide_to(away);
+                // The glide is refused for a window the system already has hidden, for one
+                // whose size changes, and with animations off — and a refused glide leaves the
+                // window exactly where it was, which is on screen. Put it there outright then.
+                if !w.glide_to(away) {
+                    w.place_now(away);
+                }
             }
             moved += 1;
         }
