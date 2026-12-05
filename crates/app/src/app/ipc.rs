@@ -765,6 +765,32 @@ impl App {
         ))
     }
 
+    /// `pages.bind`: a fence on these pages. An empty list puts it on every page again.
+    fn ipc_bind_fence_pages(&mut self, fence: &str, pages: &[String]) -> IpcResult {
+        let id = self.resolve_fence(fence)?;
+        let mut ids = Vec::with_capacity(pages.len());
+        for spec in pages {
+            match self.resolve_page_spec(spec) {
+                Ok(id) => ids.push(id),
+                Err(message) => {
+                    return Err(IpcError::invalid_value(message, &["<page from page list>"])
+                        .hint("Run `pecofence-cli page list`"));
+                }
+            }
+        }
+        self.set_fence_pages(id, ids, "CLI");
+        let dto = self
+            .state
+            .fence(id)
+            .map(|f| self.fence_dto(f))
+            .ok_or_else(|| IpcError::invalid_value("no such fence", &["<fence>"]))?;
+        Ok(mutation(
+            true,
+            None,
+            serde_json::to_value(dto).unwrap_or(Value::Null),
+        ))
+    }
+
     /// `pages.delete`: the page goes, and the fences bound to it show everywhere again.
     fn ipc_delete_page(&mut self, page: &str) -> IpcResult {
         let id = match self.resolve_page_spec(page) {
@@ -828,6 +854,7 @@ impl App {
             Method::PagesSwitch { page } => self.ipc_switch_page(page.as_deref()),
             Method::PagesCreate { name } => self.ipc_create_page(name),
             Method::PagesDelete { page } => self.ipc_delete_page(page),
+            Method::PagesBind { fence, pages } => self.ipc_bind_fence_pages(fence, pages),
             Method::PagesDragStart => {
                 self.page_drag_start();
                 Ok(mutation(true, None, Value::Null))

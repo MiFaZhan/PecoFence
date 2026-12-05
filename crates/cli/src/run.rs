@@ -85,6 +85,7 @@ pub fn run(ctx: &Ctx, command: Command) -> Result<Reply, IpcError> {
             PageCmd::Switch { page } => ctx.call(Method::PagesSwitch { page: Some(page) }),
             PageCmd::Create { name } => ctx.call(Method::PagesCreate { name }),
             PageCmd::Delete { page } => ctx.call(Method::PagesDelete { page }),
+            PageCmd::Bind { fence, pages } => ctx.call(Method::PagesBind { fence, pages }),
             PageCmd::Drag { dx, end, start } => {
                 if start {
                     ctx.call(Method::PagesDragStart)

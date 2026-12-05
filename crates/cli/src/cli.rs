@@ -190,6 +190,18 @@ pub enum PageCmd {
         #[arg(help = "page name, number or id")]
         page: String,
     },
+    /// Put a fence on pages: `--pages` names them, an empty list puts it on every page
+    #[command(after_help = "Example: pecofence-cli page bind Programs --pages Work")]
+    Bind {
+        #[arg(help = "fence: id, unique id prefix (>=6 hex), or title")]
+        fence: String,
+        #[arg(
+            long,
+            value_delimiter = ',',
+            help = "pages to show it on; none = every page"
+        )]
+        pages: Vec<String>,
+    },
     /// A page drag: down, then move, then let go (what the wheel drag sends)
     #[command(after_help = "Example: pecofence-cli page drag --dx -400")]
     Drag {

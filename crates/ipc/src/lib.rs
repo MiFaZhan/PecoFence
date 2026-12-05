@@ -106,6 +106,10 @@ pub enum Method {
     /// [`PagesDto`].
     #[serde(rename = "pages.delete")]
     PagesDelete { page: String },
+    /// Bind a fence to pages (`pages: []` = every page, as a fence nobody assigned). Result:
+    /// [`FenceDto`].
+    #[serde(rename = "pages.bind")]
+    PagesBind { fence: String, pages: Vec<String> },
     /// 桌面分页: the hand went down on the desktop or a fence, a page drag may follow.
     #[serde(rename = "pages.dragStart")]
     PagesDragStart,
