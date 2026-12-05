@@ -268,12 +268,18 @@ impl App {
         for fence in self.state.host_fences() {
             let was = on(&fence.pages, from);
             let now = on(&fence.pages, to);
-            if was == now {
+            // A fence on both pages stays where it is. A fence on neither is only moved if it
+            // is standing on the monitor: one made or bound while another page was showing was
+            // never put away, and would otherwise stay on every page.
+            if was && now {
                 continue;
             }
             let Some(w) = self.fences.get(&fence.id) else {
                 continue;
             };
+            if !was && !now && !on_screen_now(w) {
+                continue;
+            }
             let px = self.state.fence_px_rect(&fence);
             let home = pecofence_platform::RECT {
                 left: px.left,
@@ -451,6 +457,17 @@ impl App {
 /// right edge, and the other way round: the travel is the monitor's width plus the fence's,
 /// so no fence of the page is left standing on screen whatever its place. Never a fixed
 /// number: every monitor, every DPI, and every fence width gets its own.
+/// Whether the window stands where it can be seen: its rect meets the monitor it is on.
+fn on_screen_now(w: &crate::fence_window::FenceWindow) -> bool {
+    let r = w.rect();
+    let monitor = pecofence_platform::monitors::monitor_from_point(
+        (r.left + r.right) / 2,
+        (r.top + r.bottom) / 2,
+    );
+    pecofence_platform::monitors::query(monitor)
+        .is_some_and(|m| r.left < m.bounds.right && r.right > m.bounds.left)
+}
+
 fn page_travel_px(home: &pecofence_platform::RECT, gap: i32) -> i32 {
     let cx = (home.left + home.right) / 2;
     let cy = (home.top + home.bottom) / 2;
