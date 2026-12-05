@@ -2155,6 +2155,12 @@ impl App {
         items: &[ItemId],
         at: Option<crate::commands::DesktopDrop>,
     ) {
+        // 桌面分页: an icon let go on the bare desktop belongs to the page it was let go on, so
+        // it is still there after a turn. Taken here, at the drop, not when a later command or a
+        // watcher callback runs — by then the page on screen may be another one.
+        if let Some(page) = self.state.page_for_dropped_icon() {
+            self.state.set_icon_pages(items, Some(&page));
+        }
         // Only as many as the desktop has free cells for: the others stay in their fences.
         let (items, at) = self.keep_room_on_desktop(items, at);
         let items = &items[..];
@@ -2514,6 +2520,16 @@ impl App {
             let kind = if f.smart.is_some() { "smart" } else { "tool" };
             tracing::info!(fence = %to, kind, items = items.len(), "move refused: the fence holds no items");
             return 0;
+        }
+        // 桌面分页: an icon leaving the loose set for a real fence lets go of its page — it is
+        // the fence's now, and the fence shows where its own pages say. Only the loose icons of
+        // 「桌面」 carry one.
+        if self
+            .state
+            .fence(to)
+            .is_none_or(|f| f.kind != FenceKind::Inbox)
+        {
+            self.state.set_icon_pages(items, None);
         }
         if self.state.move_target_folder(to).is_some() {
             // Namespace items cannot be moved into a folder; they stay where they are.

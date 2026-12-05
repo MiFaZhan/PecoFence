@@ -1750,6 +1750,11 @@ pub struct Item {
     /// Missing in older files until the next desktop sync.
     #[serde(default)]
     pub path: Option<String>,
+    /// 桌面分页: the page this loose icon belongs to, as a `Config.pages` id. `None` = every page,
+    /// which is what an icon of the Windows desktop itself is. Set when the user lets go of it
+    /// on the bare desktop, so an icon dropped while 「工作」 was showing stays on 「工作」.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_id: Option<String>,
 }
 
 impl Item {
@@ -3830,6 +3835,7 @@ mod tests {
             open_count: 0,
             last_opened: None,
             path: Some("C:/Users/Me/Desktop/Report.docx".into()),
+            page_id: None,
         };
         f.items.push(ItemRef {
             item_id: item.id,

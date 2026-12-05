@@ -195,3 +195,26 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod page_id_tests {
+    use super::*;
+
+    fn pages() -> Vec<Page> {
+        vec![Page::new("工作"), Page::new("游戏")]
+    }
+
+    /// 桌面分页: a loose icon belongs to the page it was let go on, and shows only there.
+    #[test]
+    fn a_loose_icon_shows_on_its_own_page() {
+        let listed = pages();
+        let work = listed[0].id.clone();
+        let game = listed[1].id.clone();
+        assert!(shows_on(&[work.clone()], Some(&work), &listed));
+        assert!(!shows_on(&[work.clone()], Some(&game), &listed));
+        // An icon with no page (the Windows desktop's own) shows everywhere.
+        assert!(shows_on(&[], Some(&game), &listed));
+        // A page that was deleted does not take its icons with it.
+        assert!(shows_on(&["gone".into()], Some(&game), &listed));
+    }
+}

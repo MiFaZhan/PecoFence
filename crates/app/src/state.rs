@@ -1744,6 +1744,7 @@ impl AppState {
                 open_count: 0,
                 last_opened: None,
                 path: Some(entry.path.to_string_lossy().into_owned()),
+                page_id: None,
             };
             let id = item.id;
             self.config.items.insert(id, item);
@@ -1997,6 +1998,51 @@ impl AppState {
             .filter(|(_, it)| it.orphaned_since.is_none())
     }
 
+    /// 桌面分页: the page an icon let go on the bare desktop belongs to — the one on screen
+    /// right now. `None` when pages are off or no page is showing.
+    pub fn page_for_dropped_icon(&self) -> Option<String> {
+        if !self.pages_active() {
+            return None;
+        }
+        self.config.current_page.clone()
+    }
+
+    /// 桌面分页: binds the loose icons to `page` (or to every page with `None`).
+    pub fn set_icon_pages(&mut self, items: &[ItemId], page: Option<&str>) {
+        for id in items {
+            if let Some(item) = self.config.items.get_mut(id) {
+                item.page_id = page.map(str::to_string);
+            }
+        }
+        self.dirty = true;
+    }
+
+    /// 桌面分页: whether a loose icon (`page_id`) shows on the page on screen. An icon of the
+    /// Windows desktop itself has no page and shows on every one; an icon let go on the bare
+    /// desktop belongs to the page it was let go on.
+    pub fn icon_on_current_page(&self, item: &Item) -> bool {
+        if !self.pages_active() {
+            return true;
+        }
+        let Some(bound) = item.page_id.as_deref() else {
+            return true;
+        };
+        // A page that was deleted does not take its icons with it: they show everywhere again,
+        // as a fence bound to it does (`page::shows_on`).
+        if !self
+            .config
+            .pages
+            .iter()
+            .any(|p| p.id.eq_ignore_ascii_case(bound))
+        {
+            return true;
+        }
+        self.config
+            .current_page
+            .as_deref()
+            .is_none_or(|c| c.eq_ignore_ascii_case(bound))
+    }
+
     /// How many desktop items are assigned to `fence`: what deleting it sends back to the inbox
     /// (a fence showing a folder keeps its own icons meanwhile).
     pub fn own_item_count(&self, fence: &Fence) -> usize {
@@ -2032,6 +2078,11 @@ impl AppState {
 
     fn sorted_members(&self, fence: &Fence, held: bool) -> Vec<&Item> {
         let mut items = self.fence_members(fence, held);
+        // 桌面分页: the loose icons of the 「桌面」 fence are one set per page. Filtered here, so
+        // the window, its cell layout, the hit test and the count all see the same list.
+        if fence.kind == FenceKind::Inbox {
+            items.retain(|(_, it)| self.icon_on_current_page(it));
+        }
         match fence.view.sort {
             SortMode::Manual => items.sort_by_cached_key(|(r, it)| {
                 (
@@ -4009,6 +4060,7 @@ fn runtime_item(entry: DesktopEntry, display_name: Option<String>) -> Item {
         open_count: 0,
         last_opened: None,
         path: Some(path_str),
+        page_id: None,
     }
 }
 
