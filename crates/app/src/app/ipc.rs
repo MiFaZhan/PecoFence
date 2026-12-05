@@ -2849,6 +2849,14 @@ impl App {
             },
         };
         let (to, plan) = self.plan_item_move(items, to)?;
+        tracing::info!(
+            ?items,
+            ?page,
+            ?bound,
+            plan = plan.len(),
+            to = %to,
+            "items.move: plan"
+        );
         let accepted: Vec<ItemId> = plan
             .iter()
             .filter(|m| m.action == "membership" || m.action == "fileMove")
