@@ -2879,6 +2879,7 @@ impl App {
             ));
         }
         let skipped = to_json(&skipped)?;
+        tracing::info!(accepted = accepted.len(), ?bound, "items.move: after plan");
         if accepted.is_empty() {
             // Nothing moved, but the page binding may still be the point: an icon already in
             // that fence gets its page from the same call.
