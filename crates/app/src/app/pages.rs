@@ -686,25 +686,34 @@ impl App {
                 .pages
                 .iter()
                 .any(|p| pages.iter().any(|q| q.id.eq_ignore_ascii_case(p)));
-            // Glide, not jump: the peek settles back the way it came.
-            if shows || !known {
-                if !w.glide_to(home) {
-                    w.set_bounds(home);
-                }
+            // Both go at once, in one frame: the neighbour off the monitor and the page on
+            // screen home. A glide on this page alone left it sliding while the other had
+            // already vanished, which read as the page moving by itself.
+            let target = if shows || !known {
+                home
             } else {
                 // The neighbour came in from the side the hand went (a drag to the left brings
                 // it in on the left), so it goes back out on that side. Gliding it to the other
                 // one dragged it across the whole screen, which is the ghost that flashed.
                 let side = if dx < 0 { -width } else { width };
-                let away = pecofence_platform::RECT {
+                pecofence_platform::RECT {
                     left: home.left + side,
                     top: home.top,
                     right: home.right + side,
                     bottom: home.bottom,
-                };
-                // No glide: it must be gone from the screen by the next frame, not travel
-                // across it. The page coming home is the only thing that moves.
-                w.set_bounds(away);
+                }
+            };
+            // One batch, as the drag itself moves them: every window lands in the same composed
+            // frame, so no window is seen travelling across the screen.
+            let pos = pecofence_platform::window::WindowPos {
+                hwnd: w.hwnd(),
+                x: target.left,
+                y: target.top,
+                size: None,
+            };
+            if !self.ctx.behavior.defer_position(pos) {
+                let _ =
+                    pecofence_platform::window::move_window_to(w.hwnd(), target.left, target.top);
             }
         }
         self.page_slide_until =
