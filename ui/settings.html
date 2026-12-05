@@ -12,7 +12,17 @@
       const wv = window.chrome && window.chrome.webview;
       if (wv) wv.postMessage({ type: 'action', name: 'pageError', kind: String((error && error.name) || ''), file: String(file || ''), line: line || 0, col: col || 0 });
     };
-    window.addEventListener('error', e => report(e.error, e.filename, e.lineno, e.colno));
+    window.addEventListener('error', e => {
+      // The page's own code is one inline block: name the function it was in, so a report
+      // from a callback says where to look (the line alone is inside the block).
+      let where = '';
+      try {
+        const stack = String((e.error && e.error.stack) || '');
+        where = (stack.split('\n')[1] || '').trim().slice(0, 160);
+      } catch {}
+      if (where) console.error('script error at ' + where);
+      report(e.error, e.filename, e.lineno, e.colno);
+    });
     window.addEventListener('unhandledrejection', e => report(e.reason, '', 0, 0));
     // The page stays invisible until it has its state (the `shown` class). A state that never
     // comes must not leave the window empty.
@@ -2576,19 +2586,28 @@
     return { on: true, keys: w.chosen && w.chosen.keys, help: taken ? tf("{0} 已被其他程序占用，请换一个", w.chosen.label) : state.settings.showTrayIcon ? t("按快捷键隐藏所有栅栏、显示 Windows 桌面图标，再按一次恢复；托盘菜单里也有这一项") : t("按快捷键隐藏所有栅栏、显示 Windows 桌面图标，再按一次恢复"), tone: taken ? 'error' : '' };
   });
   // 桌面分页: the page list, the shortcuts, and the switch's own rows.
-  const pageRecorder = (id, which) => hotkeyRecorder(id, 'pagesHotkeyRecording', 'setPagesHotkey', () => {
-    const p = state && state.pages;
-    if (!p) return null;
-    const h = which === 'prev' ? p.prevHotkey : p.nextHotkey;
-    return { on: true, keys: h && h.text, help: which === 'prev' ? t("按它切到上一页") : t("按它切到下一页") };
-  });
-  // renderPages runs before the first state arrives: the recorders' own view returns null then
-  // and the page is drawn again on the state message.
-  const prevRecorder = pageRecorder('pagePrevHotkey', 'prev');
-  const nextRecorder = pageRecorder('pageNextHotkey', 'next');
-  prevRecorder.extra = { which: 'prev' };
-  nextRecorder.extra = { which: 'next' };
+  // 桌面分页's two shortcuts. Built on the first state, not before: the recorder reads it.
+  let prevRecorder = null, nextRecorder = null;
+  function pagesRecorders() {
+    if (prevRecorder) return [prevRecorder, nextRecorder];
+    const make = (id, which) => {
+      const r = hotkeyRecorder(id, 'pagesHotkeyRecording', 'setPagesHotkey', () => {
+        const p = state && state.pages;
+        if (!p) return null;
+        const h = which === 'prev' ? p.prevHotkey : p.nextHotkey;
+        return { on: true, keys: h && h.text, help: which === 'prev' ? t("按它切到上一页") : t("按它切到下一页") };
+      });
+      r.extra = { which };
+      return r;
+    };
+    prevRecorder = make('pagePrevHotkey', 'prev');
+    nextRecorder = make('pageNextHotkey', 'next');
+    return [prevRecorder, nextRecorder];
+  }
   function renderPages() {
+    try { drawPages(); } catch (e) { console.error('pages: ' + e); }
+  }
+  function drawPages() {
     const p = state && state.pages;
     if (!p) return;
     const list = document.getElementById('pagesList');
@@ -2636,7 +2655,8 @@
       card.append(go, rename, del);
       list.appendChild(card);
     }
-    if (state) { prevRecorder.render(); nextRecorder.render(); }
+    const [prev, next] = pagesRecorders();
+    try { prev.render(); next.render(); } catch (e) { console.error('pages recorders: ' + e); }
   }
   document.getElementById('pageAdd').onclick = () => {
     const name = prompt(t("新页的名字"), '');
