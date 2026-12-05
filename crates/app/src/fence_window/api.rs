@@ -925,7 +925,6 @@ impl FenceWindow {
             v.height_anim = None;
             v.reveal_after_height = false;
             v.pending_place = None;
-            v.placing = true;
         }
     }
 
@@ -934,7 +933,9 @@ impl FenceWindow {
             self.arrange_desktop(false);
             return;
         }
-        // Not deferred: the hand's frame is the one that draws it.
+        // Not deferred: the hand's frame is the one that draws it. `placing` covers the
+        // `set_bounds` only: left on, the WM_DPICHANGED that a move onto another monitor brings
+        // would ignore its suggested rect for the rest of the session.
         if let Some(mut v) = self.view.borrow_mut().as_mut() {
             v.glide = None;
             v.height_anim = None;

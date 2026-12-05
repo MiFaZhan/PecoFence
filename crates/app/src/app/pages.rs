@@ -515,9 +515,9 @@ impl App {
     /// 桌面分页: the hand moved `dx` px. The page follows it: every fence that shows on the
     /// page on screen and every fence of the page next to it moves by `dx`, so the two pages
     /// are seen side by side while the hand is down, as Fences does.
+    /// 桌面分页: the hand moved `dx` px. The place goes into the shared slot both entries write
+    /// and the frames read (`apply_page_drag`), so ten reports inside one frame are one move.
     pub(super) fn page_drag(&mut self, dx: i32) {
-        // Both entries (the desktop's raw input and a fence's mouse) write one shared slot, so
-        // the App draws the newest place once a frame. Nothing is queued per report.
         self.ctx.behavior.page_drag_dx.set(Some(dx));
         if let Some(drag) = self.page_drag.as_mut() {
             drag.dx = dx;
