@@ -461,6 +461,10 @@ impl App {
         more |= self.tick_peek_rest();
         // The alignment guides and the landing outline of a drag: layered windows as well.
         more |= self.ctx.behavior.tick_drag_feedback(now);
+        // 桌面分页: the capsule slides between the slots instead of jumping.
+        if let Some(dots) = self.page_dots.as_mut() {
+            more |= dots.on_frame(now);
+        }
         let spent = now.elapsed();
         self.frame_run.max_frame = self.frame_run.max_frame.max(spent);
         self.frame_run.work += spent;

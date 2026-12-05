@@ -16,6 +16,8 @@ const PILL_W: i32 = 16;
 const PILL_H: i32 = 6;
 /// Room above and below the shapes, for their shadow.
 const PAD_Y: i32 = 6;
+/// How long the capsule takes to slide from one slot to the next, in seconds.
+const CAPSULE_SLIDE: f32 = 0.18;
 const PAD_X: i32 = 8;
 /// Gap between the dots and the bottom of the monitor's work area.
 const BOTTOM_GAP: i32 = 18;
@@ -33,6 +35,19 @@ pub struct PageDots {
     image: LayeredImage,
     size: (i32, i32),
     shown: bool,
+    /// Where the capsule was when the page turned, and where it is going: it slides between
+    /// the slots instead of jumping, which read as a hard cut.
+    from: f32,
+    to: f32,
+    /// 0 at `from`, 1 at `to`. The frames move it while it is under 1.
+    t: f32,
+    /// The page the capsule belongs to right now, and how many pages there are.
+    current: usize,
+    count: usize,
+    /// Where the window was last presented: a frame redraws it there.
+    at: (i32, i32),
+    /// When the slide started, and how long it takes.
+    started: Option<std::time::Instant>,
     _class: WindowClass,
 }
 
@@ -49,18 +64,26 @@ impl PageDots {
         .ok()?;
         let window = window::create_click_through(&class, "page dots").ok()?;
         let (w, h) = (PAD_X * 2 + SLOT, PILL_H + PAD_Y * 2);
-        let image = LayeredImage::new(w, h, &plate_pixels(w, h, 0, 1)).ok()?;
+        let image = LayeredImage::new(w, h, &plate_pixels(w, h, 0, 1, None)).ok()?;
         Some(Self {
             window,
             image,
             size: (w, h),
             shown: false,
+            from: 0.0,
+            to: 0.0,
+            t: 1.0,
+            current: 0,
+            count: 1,
+            at: (0, 0),
+            started: None,
             _class: class,
         })
     }
 
-    /// Shows `count` dots with number `current` (from 0) lit, centred above the work area's
-    /// bottom edge on the monitor under `at`.
+    /// Shows `count` pages with number `current` (from 0) drawn as the capsule, centred above
+    /// the work area's bottom edge on the monitor under `at`. A page turn slides the capsule
+    /// from where it was; the first show just puts it there.
     pub fn show(&mut self, count: usize, current: usize, at: (i32, i32)) -> Result<()> {
         if count == 0 {
             return self.hide();
@@ -69,13 +92,27 @@ impl PageDots {
         let current = current.min(count - 1);
         let width = PAD_X * 2 + count as i32 * SLOT;
         let height = PILL_H + PAD_Y * 2;
-        let px = plate_pixels(width, height, current, count);
-        if self.size != (width, height) {
-            self.image = LayeredImage::new(width, height, &px)?;
+        let fresh = self.size != (width, height);
+        if fresh {
+            self.image = LayeredImage::new(
+                width,
+                height,
+                &plate_pixels(width, height, current, count, None),
+            )?;
             self.size = (width, height);
-        } else {
-            self.image.refill(width, height, &px);
+            self.from = current as f32;
+            self.t = 1.0;
+        } else if current != self.current {
+            // Slide from where the capsule is now, not from the slot it started in: a second
+            // turn during the first one continues from the middle.
+            self.from = self.capsule_slot();
+            self.t = 0.0;
         }
+        self.to = current as f32;
+        self.current = current;
+        self.count = count;
+        let px = plate_pixels(width, height, current, count, Some(self.capsule_slot()));
+        self.image.refill(width, height, &px);
         let monitor = monitors::monitor_from_point(at.0, at.1);
         let Some(info) = monitors::query(monitor) else {
             return Ok(());
@@ -83,10 +120,46 @@ impl PageDots {
         let area = info.work_area;
         let x = (area.left + area.right - width) / 2;
         let y = area.bottom - BOTTOM_GAP - height;
+        self.at = (x, y);
         self.image.present(self.window.hwnd(), x, y, 255)?;
         let _ = self.window.show_no_activate();
         self.shown = true;
+        if self.t < 1.0 && self.started.is_none() {
+            self.started = Some(std::time::Instant::now());
+        }
         Ok(())
+    }
+
+    /// Where the capsule sits, in slots: `from` blended to `to` by `t`.
+    fn capsule_slot(&self) -> f32 {
+        self.from + (self.to - self.from) * self.t
+    }
+
+    /// The frames: slides the capsule on. Returns true while it still has somewhere to go.
+    pub fn on_frame(&mut self, now: std::time::Instant) -> bool {
+        if !self.shown || self.t >= 1.0 {
+            return false;
+        }
+        let Some(started) = self.started else {
+            return false;
+        };
+        let (w, h) = self.size;
+        let px = plate_pixels(w, h, self.current, self.count, Some(self.capsule_slot()));
+        if !self.image.refill(w, h, &px) {
+            return false;
+        }
+        let _ = self
+            .image
+            .present(self.window.hwnd(), self.at.0, self.at.1, 255);
+        // Decelerating, as a fence's glide is: fast off the mark, settling into the slot.
+        let linear = (now.duration_since(started).as_secs_f32() / CAPSULE_SLIDE).min(1.0);
+        self.t = 1.0 - (1.0 - linear).powi(2);
+        if linear >= 1.0 {
+            self.t = 1.0;
+            self.started = None;
+            return false;
+        }
+        true
     }
 
     pub fn hide(&mut self) -> Result<()> {
@@ -101,13 +174,15 @@ impl PageDots {
 /// The row of pages, the one at `current` drawn as a capsule. Drawn at 4x and box-filtered
 /// down, so an edge is smooth at any DPI; no plate behind them: they lie on the wallpaper, as
 /// the page indicator of a phone or of Fences does, and a box would read as another window.
-fn plate_pixels(w: i32, h: i32, current: usize, count: usize) -> Vec<u8> {
+fn plate_pixels(w: i32, h: i32, current: usize, count: usize, capsule: Option<f32>) -> Vec<u8> {
     const SS: i32 = 4;
     let cy = h as f32 / 2.0;
     let mut centres = Vec::with_capacity(count);
     for i in 0..count {
         centres.push(PAD_X as f32 + SLOT as f32 * (i as f32 + 0.5));
     }
+    // The capsule sits at a slot that can be between two of them while it slides.
+    let capsule = capsule.unwrap_or(current as f32);
     let mut bgra = vec![0u8; (w * h * 4) as usize];
     for y in 0..h {
         for x in 0..w {
@@ -116,7 +191,7 @@ fn plate_pixels(w: i32, h: i32, current: usize, count: usize) -> Vec<u8> {
                 for sx in 0..SS {
                     let fx = x as f32 + (sx as f32 + 0.5) / SS as f32;
                     let fy = y as f32 + (sy as f32 + 0.5) / SS as f32;
-                    let px = sample(fx, fy, &centres, current, cy);
+                    let px = sample(fx, fy, &centres, current, capsule, cy);
                     for c in 0..4 {
                         acc[c] += px[c];
                     }
@@ -146,39 +221,36 @@ fn capsule_distance(fx: f32, fy: f32, cx: f32, cy: f32, half_len: f32, radius: f
 /// shadow, no outline — because on a pale wallpaper a dark hairline around them read as a ring
 /// rather than as a dot; only the page on screen carries a shadow, so it sits above the row.
 /// Premultiplied BGRA, 0..1.
-fn sample(fx: f32, fy: f32, centres: &[f32], current: usize, cy: f32) -> [f32; 4] {
+fn sample(fx: f32, fy: f32, centres: &[f32], _current: usize, capsule: f32, cy: f32) -> [f32; 4] {
     let mut out = [0.0; 4];
     let cover = |d: f32| (0.5 - d).clamp(0.0, 1.0);
     let radius = PILL_H as f32 / 2.0;
     let half_len = (PILL_W - PILL_H) as f32 / 2.0;
-    let shape_of = |i: usize| {
-        if i == current {
-            (half_len, radius)
-        } else {
-            (0.0, radius)
-        }
-    };
-    if let Some(cx) = centres.get(current) {
-        // A little lower than the capsule, which reads as light from above.
-        let c = cover(capsule_distance(
-            fx,
-            fy,
-            *cx,
-            cy + 1.0,
-            half_len,
-            radius + 1.0,
-        ));
+    // The capsule's place is a slot that can sit between two while it slides, so it is taken
+    // as a float rather than from `current`.
+    let cx_of = |i: usize| PAD_X as f32 + SLOT as f32 * (i as f32 + 0.5);
+    let capsule_x = PAD_X as f32 + SLOT as f32 * (capsule + 0.5);
+    // A little lower than the capsule, which reads as light from above.
+    let c = cover(capsule_distance(
+        fx,
+        fy,
+        capsule_x,
+        cy + 1.0,
+        half_len,
+        radius + 1.0,
+    ));
+    if c > 0.0 {
+        out = mix(out, DOT_SHADOW, c * 0.45);
+    }
+    for i in 0..centres.len() {
+        let c = cover(capsule_distance(fx, fy, cx_of(i), cy, 0.0, radius));
         if c > 0.0 {
-            out = mix(out, DOT_SHADOW, c * 0.45);
+            out = mix(out, DOT_OFF, c);
         }
     }
-    for (i, cx) in centres.iter().enumerate() {
-        let (half, r) = shape_of(i);
-        let c = cover(capsule_distance(fx, fy, *cx, cy, half, r));
-        if c > 0.0 {
-            let colour = if i == current { PILL_ON } else { DOT_OFF };
-            out = mix(out, colour, c);
-        }
+    let c = cover(capsule_distance(fx, fy, capsule_x, cy, half_len, radius));
+    if c > 0.0 {
+        out = mix(out, PILL_ON, c);
     }
     out
 }
