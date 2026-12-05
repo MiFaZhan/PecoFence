@@ -2835,6 +2835,19 @@ impl App {
     }
 
     fn ipc_move_items(&mut self, items: &[String], to: &str, page: Option<&str>) -> IpcResult {
+        // 桌面分页: `--page` resolves once, up front, so a bad page name fails before anything
+        // moves.
+        let bound = match page {
+            None => None,
+            Some("") => Some(None),
+            Some(spec) => match self.resolve_page_spec(spec) {
+                Ok(id) => Some(Some(id)),
+                Err(message) => {
+                    return Err(IpcError::invalid_value(message, &["<page from page list>"])
+                        .hint("Run `pecofence-cli page list`"));
+                }
+            },
+        };
         let (to, plan) = self.plan_item_move(items, to)?;
         let accepted: Vec<ItemId> = plan
             .iter()
@@ -2859,6 +2872,15 @@ impl App {
         }
         let skipped = to_json(&skipped)?;
         if accepted.is_empty() {
+            // Nothing moved, but the page binding may still be the point: an icon already in
+            // that fence gets its page from the same call.
+            if let Some(bound) = bound.as_ref() {
+                let already: Vec<ItemId> = plan.iter().map(|m| m.item).collect();
+                if !already.is_empty() {
+                    self.state.set_icon_pages(&already, bound.as_deref());
+                    self.arrange_desktop_fence();
+                }
+            }
             return Ok(mutation(
                 false,
                 None,
@@ -2876,18 +2898,7 @@ impl App {
         // is in Windows' undo list, which Ctrl+Z in a fence hands file steps to.
         self.move_items_unrecorded(&accepted, to);
         // 桌面分页: `--page` binds the icons to a page; `--page ""` puts them on every page.
-        if let Some(page) = page {
-            let bound = if page.is_empty() {
-                None
-            } else {
-                match self.resolve_page_spec(page) {
-                    Ok(id) => Some(id),
-                    Err(message) => {
-                        return Err(IpcError::invalid_value(message, &["<page from page list>"])
-                            .hint("Run `pecofence-cli page list`"));
-                    }
-                }
-            };
+        if let Some(bound) = bound.as_ref() {
             self.state.set_icon_pages(&accepted, bound.as_deref());
             self.arrange_desktop_fence();
         }
