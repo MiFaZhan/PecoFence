@@ -433,10 +433,13 @@ pub(crate) struct PageDrag {
     pub travel: i32,
 }
 
-/// 桌面分页: how far the hand must travel before a drag is a page turn rather than a press,
-/// and how far it must go to count as a full turn when let go.
-const PAGE_DRAG_SLOP_PX: i32 = 40;
-const PAGE_DRAG_COMMIT_PX: i32 = 120;
+/// 桌面分页: how far the hand must travel before the pages start to follow it (below this a
+/// press is a press), and how much of a whole page it must cover to turn the page when let go.
+/// A fraction, not a fixed number of pixels: on a 2560 px monitor a turn takes most of a
+/// swipe, on a small one the same gesture.
+const PAGE_DRAG_SLOP_PX: i32 = 16;
+const PAGE_DRAG_COMMIT_PERCENT: i32 = 22;
+const PAGE_DRAG_COMMIT_MIN_PX: i32 = 160;
 
 impl App {
     /// 桌面分页: a press of the wheel on the desktop or on a fence. The pages that are not on
@@ -445,7 +448,34 @@ impl App {
         if self.state.config.pages.len() < 2 {
             return;
         }
-        self.page_drag = Some(PageDrag { dx: 0, travel: 0 });
+        // How far a page has to travel here: the widest fence on screen decides, so the
+        // commit threshold below is a share of a real swipe and not of a guessed number.
+        let gap = self.state.config.settings.snapping.gap_px;
+        let current = self.state.config.current_page.clone();
+        let travel = self
+            .state
+            .host_fences()
+            .iter()
+            .filter(|f| {
+                f.pages.is_empty()
+                    || current
+                        .as_deref()
+                        .is_some_and(|c| f.pages.iter().any(|p| p.eq_ignore_ascii_case(c)))
+            })
+            .map(|f| {
+                let px = self.state.fence_px_rect(f);
+                let home = pecofence_platform::RECT {
+                    left: px.left,
+                    top: px.top,
+                    right: px.right,
+                    bottom: px.bottom,
+                };
+                page_travel_px(&home, gap)
+            })
+            .max()
+            .unwrap_or(0);
+        tracing::info!(travel, "page drag started");
+        self.page_drag = Some(PageDrag { dx: 0, travel });
     }
 
     /// 桌面分页: the hand moved `dx` px. The page follows it: every fence that shows on the
@@ -472,7 +502,20 @@ impl App {
         let Some(drag) = self.page_drag.take() else {
             return;
         };
-        let committed = drag.dx.abs() >= PAGE_DRAG_COMMIT_PX;
+        // A turn takes a real swipe: a short drag peeks at the next page and goes back.
+        let commit = if drag.travel > 0 {
+            (drag.travel * PAGE_DRAG_COMMIT_PERCENT / 100).max(PAGE_DRAG_COMMIT_MIN_PX)
+        } else {
+            PAGE_DRAG_COMMIT_MIN_PX
+        };
+        let committed = drag.dx.abs() >= commit;
+        tracing::info!(
+            dx = drag.dx,
+            commit,
+            committed,
+            travel = drag.travel,
+            "page drag released"
+        );
         let delta: isize = if committed {
             if drag.dx < 0 { 1 } else { -1 }
         } else if drag.dx.abs() < PAGE_DRAG_SLOP_PX {
@@ -568,7 +611,8 @@ impl App {
         tracing::info!(dx, moved, ?live, "page drag placed the pair");
     }
 
-    /// 桌面分页: a drag that did not turn the page: every fence goes back to its saved place.
+    /// 桌面分页: a drag that did not turn the page: every fence glides back to its saved place,
+    /// so a short drag shows the peek and then settles instead of jumping.
     fn restore_pages_after_drag(&mut self) {
         let gap = self.state.config.settings.snapping.gap_px;
         let current = self.state.config.current_page.clone();
@@ -596,8 +640,11 @@ impl App {
                 .pages
                 .iter()
                 .any(|p| pages.iter().any(|q| q.id.eq_ignore_ascii_case(p)));
+            // Glide, not jump: the peek settles back the way it came.
             if shows || !known {
-                w.set_bounds(home);
+                if !w.glide_to(home) {
+                    w.set_bounds(home);
+                }
             } else {
                 let away = pecofence_platform::RECT {
                     left: home.left + width,
@@ -605,7 +652,9 @@ impl App {
                     right: home.right + width,
                     bottom: home.bottom,
                 };
-                w.set_bounds(away);
+                if !w.glide_to(away) {
+                    w.set_bounds(away);
+                }
             }
         }
         self.page_slide_until =
