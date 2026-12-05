@@ -8,20 +8,21 @@ use pecofence_platform::window::{self, ClassOptions, Window, WindowClass};
 use windows_core::Result;
 
 const CLASS: &str = "PecoFence.PageDots";
-/// One dot and the space beside it, and the plate's padding and height, in px at 100 %.
-const DOT: i32 = 9;
-const DOT_GAP: i32 = 13;
-const PAD_X: i32 = 10;
-const DOTS_H: i32 = 34;
+/// A slot is the room one page takes: a dot, or the capsule of the page on screen. Every slot's
+/// centre stays put, so turning a page changes a shape and never shifts the row.
+const SLOT: i32 = 24;
+/// The page on screen: a capsule. The others: a dot. Both are `PILL_H` tall.
+const PILL_W: i32 = 16;
+const PILL_H: i32 = 6;
+/// Room above and below the shapes, for their shadow.
+const PAD_Y: i32 = 6;
+const PAD_X: i32 = 8;
 /// Gap between the dots and the bottom of the monitor's work area.
 const BOTTOM_GAP: i32 = 18;
-/// The page on screen: white. The others: the same white, dimmed, so they read as the pages
-/// beside it rather than as disabled dots.
-/// Premultiplied: white at these alphas, so the colour channels carry the alpha already.
-const DOT_ON: [f32; 4] = [0.97, 0.97, 0.97, 0.97];
-const DOT_OFF: [f32; 4] = [0.45, 0.45, 0.45, 0.45];
-/// A hairline just outside each dot, so it keeps an edge on a pale wallpaper.
-const DOT_RIM: [f32; 4] = [0.0, 0.0, 0.0, 0.22];
+/// Premultiplied white: the capsule of the page on screen at 98 %, the other pages' dots at
+/// 60 % — the shape says which page, the brightness says it again for anyone who misses it.
+const PILL_ON: [f32; 4] = [0.98, 0.98, 0.98, 0.98];
+const DOT_OFF: [f32; 4] = [0.72, 0.72, 0.72, 0.72];
 /// A soft shadow under each dot: the dots sit on the wallpaper, not in a box.
 const DOT_SHADOW: [f32; 4] = [0.0, 0.0, 0.0, 0.30];
 
@@ -47,7 +48,7 @@ impl PageDots {
         )
         .ok()?;
         let window = window::create_click_through(&class, "page dots").ok()?;
-        let (w, h) = (PAD_X * 2 + DOT, DOTS_H);
+        let (w, h) = (PAD_X * 2 + SLOT, PILL_H + PAD_Y * 2);
         let image = LayeredImage::new(w, h, &plate_pixels(w, h, 0, 1)).ok()?;
         Some(Self {
             window,
@@ -66,8 +67,8 @@ impl PageDots {
         }
         let count = count.min(16);
         let current = current.min(count - 1);
-        let width = PAD_X * 2 + count as i32 * DOT + (count as i32 - 1).max(0) * DOT_GAP;
-        let height = DOTS_H;
+        let width = PAD_X * 2 + count as i32 * SLOT;
+        let height = PILL_H + PAD_Y * 2;
         let px = plate_pixels(width, height, current, count);
         if self.size != (width, height) {
             self.image = LayeredImage::new(width, height, &px)?;
@@ -97,16 +98,15 @@ impl PageDots {
     }
 }
 
-/// The dots, the one at `current` lit. Drawn at 4x and box-filtered down, so an edge is smooth
-/// at any DPI; no plate behind them: they lie on the wallpaper, as the page indicator of a
-/// phone or of Fences does, and a box would read as another window on the desktop.
+/// The row of pages, the one at `current` drawn as a capsule. Drawn at 4x and box-filtered
+/// down, so an edge is smooth at any DPI; no plate behind them: they lie on the wallpaper, as
+/// the page indicator of a phone or of Fences does, and a box would read as another window.
 fn plate_pixels(w: i32, h: i32, current: usize, count: usize) -> Vec<u8> {
     const SS: i32 = 4;
-    let radius = DOT as f32 / 2.0;
     let cy = h as f32 / 2.0;
-    let mut dot_x = Vec::with_capacity(count);
+    let mut centres = Vec::with_capacity(count);
     for i in 0..count {
-        dot_x.push(PAD_X as f32 + radius + i as f32 * (DOT + DOT_GAP) as f32);
+        centres.push(PAD_X as f32 + SLOT as f32 * (i as f32 + 0.5));
     }
     let mut bgra = vec![0u8; (w * h * 4) as usize];
     for y in 0..h {
@@ -116,7 +116,7 @@ fn plate_pixels(w: i32, h: i32, current: usize, count: usize) -> Vec<u8> {
                 for sx in 0..SS {
                     let fx = x as f32 + (sx as f32 + 0.5) / SS as f32;
                     let fy = y as f32 + (sy as f32 + 0.5) / SS as f32;
-                    let px = sample(fx, fy, &dot_x, current, radius, cy);
+                    let px = sample(fx, fy, &centres, current, cy);
                     for c in 0..4 {
                         acc[c] += px[c];
                     }
@@ -133,38 +133,58 @@ fn plate_pixels(w: i32, h: i32, current: usize, count: usize) -> Vec<u8> {
     bgra
 }
 
-/// One supersample: each dot's shadow, then its rim, then the dot itself. Premultiplied BGRA,
-/// 0..1.
-fn sample(fx: f32, fy: f32, dot_x: &[f32], current: usize, radius: f32, cy: f32) -> [f32; 4] {
+/// The distance from `(fx, fy)` to a capsule: a line of `half_len` either side of its centre,
+/// thickened by `radius`. Zero inside it, growing outward.
+fn capsule_distance(fx: f32, fy: f32, cx: f32, cy: f32, half_len: f32, radius: f32) -> f32 {
+    let dx = (fx - cx).abs() - half_len;
+    let dy = (fy - cy).abs();
+    let outside = (dx.max(0.0).powi(2) + dy.max(0.0).powi(2)).sqrt();
+    outside + dx.max(dy).min(0.0) - radius
+}
+
+/// One supersample: the capsule's shadow, then every shape itself. The dots are flat — no
+/// shadow, no outline — because on a pale wallpaper a dark hairline around them read as a ring
+/// rather than as a dot; only the page on screen carries a shadow, so it sits above the row.
+/// Premultiplied BGRA, 0..1.
+fn sample(fx: f32, fy: f32, centres: &[f32], current: usize, cy: f32) -> [f32; 4] {
     let mut out = [0.0; 4];
-    let cover = |d: f32, r: f32| (r + 0.5 - d).clamp(0.0, 1.0);
-    for dx in dot_x {
-        // The shadow sits a little lower than the dot, which reads as light from above.
-        let d = ((fx - dx).powi(2) + (fy - (cy + 1.2)).powi(2)).sqrt();
-        let c = cover(d, radius + 1.5);
+    let cover = |d: f32| (0.5 - d).clamp(0.0, 1.0);
+    let radius = PILL_H as f32 / 2.0;
+    let half_len = (PILL_W - PILL_H) as f32 / 2.0;
+    let shape_of = |i: usize| {
+        if i == current {
+            (half_len, radius)
+        } else {
+            (0.0, radius)
+        }
+    };
+    if let Some(cx) = centres.get(current) {
+        // A little lower than the capsule, which reads as light from above.
+        let c = cover(capsule_distance(
+            fx,
+            fy,
+            *cx,
+            cy + 1.0,
+            half_len,
+            radius + 1.0,
+        ));
         if c > 0.0 {
-            out = mix(out, DOT_SHADOW, c * 0.8);
+            out = mix(out, DOT_SHADOW, c * 0.45);
         }
     }
-    for (i, dx) in dot_x.iter().enumerate() {
-        let d = ((fx - dx).powi(2) + (fy - cy).powi(2)).sqrt();
-        // A hairline between `radius - 0.3` and `radius + 0.9`, fading at both ends.
-        let rim = cover(d, radius + 0.9) - cover(d, radius - 0.3);
-        if rim > 0.0 {
-            out = mix(out, DOT_RIM, rim);
-        }
-        let c = cover(d, radius + 0.4);
+    for (i, cx) in centres.iter().enumerate() {
+        let (half, r) = shape_of(i);
+        let c = cover(capsule_distance(fx, fy, *cx, cy, half, r));
         if c > 0.0 {
-            let colour = if i == current { DOT_ON } else { DOT_OFF };
+            let colour = if i == current { PILL_ON } else { DOT_OFF };
             out = mix(out, colour, c);
         }
     }
     out
 }
 
-/// `over` on top of `under`, both premultiplied.
 /// `over` on top of `under`, both premultiplied, with `coverage` scaling `over` (a soft edge).
-/// The colours in [`DOT_ON`] and the rest are written premultiplied, so the red, green and
+/// The colours in [`PILL_ON`] and the rest are written premultiplied, so the red, green and
 /// blue channels are scaled by their own alpha here — and the result stays premultiplied, which
 /// is what `LayeredImage` takes.
 fn mix(under: [f32; 4], over: [f32; 4], coverage: f32) -> [f32; 4] {
