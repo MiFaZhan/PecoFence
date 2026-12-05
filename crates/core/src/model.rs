@@ -316,8 +316,9 @@ pub struct Settings {
     /// 桌面分页: holding the wheel and dragging sideways turns a page.
     #[serde(default = "default_true")]
     pub pages_drag: bool,
-    /// 桌面分页: the wheel on the bare desktop turns a page.
-    #[serde(default = "default_true")]
+    /// 桌面分页: the wheel on the bare desktop turns a page. Off by default: a wheel on the
+    /// desktop scrolls, and turning a page with it was never asked for.
+    #[serde(default)]
     pub pages_wheel: bool,
     /// 桌面分页: the dots of the page on screen show for a moment after a turn.
     #[serde(default = "default_true")]
@@ -629,7 +630,7 @@ impl Default for Settings {
             pages_next_hotkey: Some("Ctrl+Alt+Right".to_string()),
             pages_enabled: false,
             pages_drag: true,
-            pages_wheel: true,
+            pages_wheel: false,
             pages_dots: true,
             icons: IconSettings::default(),
             desktop_path: None,
