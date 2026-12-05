@@ -1345,7 +1345,10 @@ impl App {
                     self.set_peek_hotkey_from_page(number("mods") as u32, number("vk") as u32);
                 }
                 Some(
-                    "peekHotkeyRecording" | "windowsDesktopHotkeyRecording" | "pluginKeyRecording",
+                    "peekHotkeyRecording"
+                    | "windowsDesktopHotkeyRecording"
+                    | "pagesHotkeyRecording"
+                    | "pluginKeyRecording",
                 ) => {
                     if v.get("on").and_then(|o| o.as_bool()).unwrap_or(false) {
                         self.pause_hotkeys();
