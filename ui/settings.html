@@ -749,6 +749,7 @@
     <div class="nav-search" role="search"><input type="text" id="settingsSearch" placeholder="查找设置" aria-label="查找设置" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="settingsSearchList"><span class="ic">&#xE721;</span></div>
     <a href="#general" class="sel" data-page="general" aria-label="常规" title="常规"><span class="ic">&#xE713;</span><span class="nav-text">常规</span></a>
     <a href="#peek" data-page="peek" aria-label="速览与搜索" title="速览与搜索"><span class="ic">&#xE721;</span><span class="nav-text">速览与搜索</span></a>
+    <a href="#pages" data-page="pages" aria-label="桌面分页" title="桌面分页"><span class="ic">&#xE8A9;</span><span class="nav-text">桌面分页</span></a>
     <a href="#fences" data-page="fences" aria-label="栅栏" title="栅栏"><span class="ic">&#xE71D;</span><span class="nav-text">栅栏</span></a>
     <a href="#rules" data-page="rules" aria-label="整理规则" title="整理规则"><span class="ic">&#xE8FD;</span><span class="nav-text">整理规则</span></a>
     <a href="#tools" data-page="tools" aria-label="小工具" title="小工具"><span class="ic">&#xEA86;</span><span class="nav-text">小工具</span></a>
@@ -859,6 +860,25 @@
       <div class="card"><div class="l"><span class="ic">&#xECA5;</span><div><div class="t">栅栏间距</div><div class="s">移动和调整大小时，栅栏之间以及与屏幕边缘保持的距离</div></div></div>
         <select data-bind="snapping.gapPx"><option value="0">0 px</option><option value="4">4 px</option><option value="8">8 px</option><option value="12">12 px</option><option value="16">16 px</option><option value="24">24 px</option><option value="32">32 px</option></select></div>
       <div class="card"><div class="l"><span class="ic">&#xE80A;</span><div><div class="t">调整大小时按整行整列对齐</div><div class="s">宽度按整列、高度按整行；关闭后可自由调整大小，图标自动铺满</div></div></div><div class="toggle" role="switch" tabindex="0" data-bind="snapping.sizeToCells"></div></div>
+    </section>
+
+    <section class="page" id="page-pages">
+      <header class="page-header"><h2>桌面分页</h2></header>
+      <p class="page-lede">把桌面分成几页，一页放工作、一页放游戏。按住鼠标中键左右拖，整页跟着手滑过去；也可以按快捷键切换。</p>
+      <h3>页</h3>
+      <div class="group" id="pagesList"></div>
+      <div class="card"><div class="l"><span class="ic">&#xE710;</span><div><div class="t">新建一页</div><div class="s">建好后到栅栏右键菜单里，把栅栏放进这一页</div></div></div><button class="accent" id="pageAdd">新建页</button></div>
+      <h3>切换</h3>
+      <div class="card"><div class="l"><span class="ic">&#xE962;</span><div><div class="t">按住鼠标中键左右拖</div><div class="s">在桌面空白处或任意栅栏上都能拖；拖动距离超过一页行程的 22% 才翻页，短拖只看一眼、松手回弹</div></div></div><div class="toggle" role="switch" tabindex="0" data-bind="pages.dragEnabled"></div></div>
+      <div class="card"><div class="l"><span class="ic">&#xE765;</span><div><div class="t">在桌面空白处滚轮翻页</div><div class="s">上滚上一页，下滚下一页；指针停在栅栏里时滚轮仍然滚图标</div></div></div><div class="toggle" role="switch" tabindex="0" data-bind="pages.wheelEnabled"></div></div>
+      <div class="card child"><div class="l"><div><div class="t">上一页快捷键</div><div class="s" id="pagePrevHotkeyHelp">在任何窗口前面都生效</div></div></div>
+        <button type="button" class="hotkey-box" id="pagePrevHotkey" aria-label="上一页快捷键" aria-describedby="pagePrevHotkeyHelp"><span class="keys" id="pagePrevHotkeyKeys"></span><span class="ic">&#xE70F;</span></button>
+        <label class="hotkey-win"><input type="checkbox" id="pagePrevHotkeyWin">包含 Win 键</label></div>
+      <div class="card child"><div class="l"><div><div class="t">下一页快捷键</div><div class="s" id="pageNextHotkeyHelp">翻到最后一页就停住，不会绕回第一页</div></div></div>
+        <button type="button" class="hotkey-box" id="pageNextHotkey" aria-label="下一页快捷键" aria-describedby="pageNextHotkeyHelp"><span class="keys" id="pageNextHotkeyKeys"></span><span class="ic">&#xE70F;</span></button>
+        <label class="hotkey-win"><input type="checkbox" id="pageNextHotkeyWin">包含 Win 键</label></div>
+      <h3>提示</h3>
+      <div class="card"><div class="l"><span class="ic">&#xE9D9;</span><div><div class="t">翻页时在底部显示页码圆点</div><div class="s">屏幕下方中间出现几个点，当前页是亮的</div></div></div><div class="toggle" role="switch" tabindex="0" data-bind="pages.dots"></div></div>
     </section>
 
     <section class="page" id="page-peek">
@@ -2554,6 +2574,72 @@
     const taken = w.chosen && !w.registered;
     return { on: true, keys: w.chosen && w.chosen.keys, help: taken ? tf("{0} 已被其他程序占用，请换一个", w.chosen.label) : state.settings.showTrayIcon ? t("按快捷键隐藏所有栅栏、显示 Windows 桌面图标，再按一次恢复；托盘菜单里也有这一项") : t("按快捷键隐藏所有栅栏、显示 Windows 桌面图标，再按一次恢复"), tone: taken ? 'error' : '' };
   });
+  // 桌面分页: the page list, the shortcuts, and the switch's own rows.
+  const pageRecorder = (id, which) => hotkeyRecorder(id, 'pagesHotkeyRecording', 'setPagesHotkey', () => {
+    const p = state && state.pages;
+    if (!p) return null;
+    const h = which === 'prev' ? p.prevHotkey : p.nextHotkey;
+    return { on: true, keys: h && h.text, help: which === 'prev' ? t("按它切到上一页") : t("按它切到下一页") };
+  });
+  const prevRecorder = pageRecorder('pagePrevHotkey', 'prev');
+  const nextRecorder = pageRecorder('pageNextHotkey', 'next');
+  prevRecorder.extra = { which: 'prev' };
+  nextRecorder.extra = { which: 'next' };
+  function renderPages() {
+    const p = state && state.pages;
+    if (!p) return;
+    const list = document.getElementById('pagesList');
+    list.textContent = '';
+    if (!p.pages.length) {
+      const empty = document.createElement('div');
+      empty.className = 'card';
+      empty.textContent = t("还没有页。新建一页，再把栅栏放进它。");
+      list.appendChild(empty);
+    }
+    for (const page of p.pages) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      const l = document.createElement('div');
+      l.className = 'l';
+      const dot = document.createElement('span');
+      dot.className = 'fence-dot';
+      dot.style.opacity = page.current ? '1' : '.35';
+      const box = document.createElement('div');
+      const title = document.createElement('div');
+      title.className = 't';
+      title.textContent = page.name;
+      const sub = document.createElement('div');
+      sub.className = 's';
+      sub.textContent = tf("{0} 个栅栏", page.fenceCount) + (page.current ? ' · ' + t("当前页") : '');
+      box.append(title, sub);
+      l.append(dot, box);
+      card.appendChild(l);
+      const go = document.createElement('button');
+      go.textContent = t("切到这一页");
+      go.disabled = page.current;
+      go.onclick = () => send({ type: 'action', name: 'pageSwitch', id: page.id });
+      const rename = document.createElement('button');
+      rename.textContent = t("改名");
+      rename.onclick = () => {
+        const name = prompt(t("新的页名"), page.name);
+        if (name) send({ type: 'action', name: 'pageRename', id: page.id, name });
+      };
+      const del = document.createElement('button');
+      del.textContent = t("删除");
+      del.onclick = () => {
+        if (confirm(tf("删除页“{0}”？里面的栅栏会变成每一页都显示。", page.name)))
+          send({ type: 'action', name: 'pageDelete', id: page.id });
+      };
+      card.append(go, rename, del);
+      list.appendChild(card);
+    }
+    prevRecorder.render();
+    nextRecorder.render();
+  }
+  document.getElementById('pageAdd').onclick = () => {
+    const name = prompt(t("新页的名字"), '');
+    if (name !== null) send({ type: 'action', name: 'pageAdd', name });
+  };
   function renderWindowsDesktopHotkey() {
     const w = state && state.windowsDesktopHotkey;
     if (!w) return;
@@ -4231,7 +4317,7 @@
       document.getElementById('rateCard').hidden = !m.storeEdition;
       renderWorkspaceSummary(m.fences.length, m.itemCount);
       document.getElementById('cfgPath').textContent = m.configPath;
-      bindAll(); bindThemeStyle(); bindCustomTheme(); bindFont(); bindDesktopIcons(); bindRollExpand(); bindIconTint(); renderDependents(); renderFences(); renderRules(); renderLayout(); renderTools(); updateKind(); renderAppearance(); renderDesktopIconsStatus(); renderStartupNote(); renderWindowsDesktopHotkey();
+      bindAll(); bindThemeStyle(); bindCustomTheme(); bindFont(); bindDesktopIcons(); bindRollExpand(); bindIconTint(); renderDependents(); renderFences(); renderRules(); renderLayout(); renderTools(); updateKind(); renderAppearance(); renderDesktopIconsStatus(); renderStartupNote(); renderPages(); renderWindowsDesktopHotkey();
       update = m.update; renderUpdate();
       drawnSoon();
     } else if (m.type === 'pluginPicture') {

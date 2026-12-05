@@ -732,6 +732,7 @@ impl App {
             "update": self.update_json(),
             "peekHotkey": self.peek_hotkey_json(),
             "windowsDesktopHotkey": self.windows_desktop_hotkey_json(),
+            "pages": self.pages_settings_json(),
             "everything": self.everything_json(),
             // The scripts of an imported configuration that start once 小工具 is turned on:
             // the switch's card lists them.
@@ -1351,6 +1352,36 @@ impl App {
                     } else {
                         self.resume_hotkeys();
                     }
+                }
+                // 桌面分页: the page list, the switch and the shortcuts.
+                Some("pageAdd") => {
+                    let name = v.get("name").and_then(|n| n.as_str()).unwrap_or("");
+                    self.settings_add_page(name);
+                }
+                Some("pageSwitch") => {
+                    if let Some(id) = v.get("id").and_then(|n| n.as_str()) {
+                        self.settings_switch_page(id);
+                    }
+                }
+                Some("pageDelete") => {
+                    if let Some(id) = v.get("id").and_then(|n| n.as_str()) {
+                        self.settings_delete_page(id);
+                    }
+                }
+                Some("pageRename") => {
+                    if let (Some(id), Some(name)) = (
+                        v.get("id").and_then(|n| n.as_str()),
+                        v.get("name").and_then(|n| n.as_str()),
+                    ) {
+                        self.settings_rename_page(id, name);
+                    }
+                }
+                Some("setPagesHotkey") => {
+                    let number = |key: &str| v.get(key).and_then(|n| n.as_u64());
+                    let which = v.get("which").and_then(|w| w.as_str()).unwrap_or("next");
+                    let h = number("vk")
+                        .map(|vk| Hotkey::new(number("mods").unwrap_or(0) as u32, vk as u32));
+                    self.set_pages_hotkey_from_page(which, h);
                 }
                 Some("setWindowsDesktopHotkey") => {
                     // Without a key: 清除.

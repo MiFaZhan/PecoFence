@@ -191,6 +191,9 @@ impl App {
     /// [`PAGE_GESTURE_GAP`]: a free-spinning mouse sends many reports for one flick, and the
     /// fences take a quarter of a second to come and go.
     pub(super) fn page_gesture(&mut self, delta: isize) {
+        if !self.state.config.settings.pages_wheel {
+            return;
+        }
         let now = std::time::Instant::now();
         if let Some(last) = self.last_page_gesture
             && now.duration_since(last) < PAGE_GESTURE_GAP
@@ -323,6 +326,10 @@ impl App {
     /// 桌面分页: the dots of the page on screen, at the bottom of the monitor under the
     /// pointer, for a moment. Called after each flip.
     pub(super) fn show_page_dots(&mut self) {
+        if !self.state.config.settings.pages_dots {
+            self.hide_page_dots();
+            return;
+        }
         let pages = self.state.config.pages.clone();
         if pages.len() < 2 {
             self.hide_page_dots();
@@ -445,7 +452,7 @@ impl App {
     /// 桌面分页: a press of the wheel on the desktop or on a fence. The pages that are not on
     /// screen are brought to the edge they will slide in from, so the drag can show them.
     pub(super) fn page_drag_start(&mut self) {
-        if self.state.config.pages.len() < 2 {
+        if self.state.config.pages.len() < 2 || !self.state.config.settings.pages_drag {
             return;
         }
         // How far a page has to travel here: the widest fence on screen decides, so the
@@ -659,5 +666,110 @@ impl App {
         }
         self.page_slide_until =
             Some(std::time::Instant::now() + std::time::Duration::from_millis(600));
+    }
+}
+
+impl App {
+    /// `pages` of the settings state: the pages, the one on screen, and the shortcuts.
+    pub(super) fn pages_settings_json(&self) -> serde_json::Value {
+        let current = self.state.config.current_page.clone();
+        let pages: Vec<serde_json::Value> = self
+            .state
+            .config
+            .pages
+            .iter()
+            .map(|p| {
+                serde_json::json!({
+                    "id": p.id,
+                    "name": p.name,
+                    "current": current
+                        .as_deref()
+                        .is_some_and(|c| c.eq_ignore_ascii_case(&p.id)),
+                    "fenceCount": self
+                        .state
+                        .fences()
+                        .iter()
+                        .filter(|f| f.pages.iter().any(|q| q.eq_ignore_ascii_case(&p.id)))
+                        .count(),
+                })
+            })
+            .collect();
+        let hotkey = |h: Option<pecofence_core::hotkey::Hotkey>| {
+            h.map(|h| serde_json::json!({ "text": h.to_string() }))
+                .unwrap_or(serde_json::Value::Null)
+        };
+        serde_json::json!({
+            "pages": pages,
+            "current": current,
+            "prevHotkey": hotkey(self.state.config.settings.pages_prev_hotkey()),
+            "nextHotkey": hotkey(self.state.config.settings.pages_next_hotkey()),
+        })
+    }
+
+    /// The settings page asked for a new page (`pageAdd`).
+    pub(super) fn settings_add_page(&mut self, name: &str) {
+        let name = if name.trim().is_empty() {
+            pecofence_core::i18n::format(
+                "页 {0}",
+                &[(self.state.config.pages.len() + 1).to_string()],
+            )
+        } else {
+            name.to_string()
+        };
+        match self.state.add_page(&name) {
+            Some(page) => {
+                if self.state.config.pages.len() == 1 {
+                    self.state.switch_page(Some(&page.id));
+                }
+                tracing::info!(page = %page.id, name = %page.name, "settings: page created");
+                self.apply_desktop_visibility("page created");
+                self.schedule_save();
+            }
+            None => tracing::warn!(name, "settings: page not created"),
+        }
+        self.push_settings_state();
+    }
+
+    /// The settings page switched to a page (`pageSwitch`).
+    pub(super) fn settings_switch_page(&mut self, id: &str) {
+        self.switch_page(Some(id), None, "settings");
+    }
+
+    /// The settings page deleted a page (`pageDelete`).
+    pub(super) fn settings_delete_page(&mut self, id: &str) {
+        if self.state.delete_page(id).is_some() {
+            tracing::info!(page = %id, "settings: page deleted");
+            self.apply_desktop_visibility("page deleted");
+            self.schedule_save();
+        }
+        self.push_settings_state();
+    }
+
+    /// The settings page renamed a page (`pageRename`).
+    pub(super) fn settings_rename_page(&mut self, id: &str, name: &str) {
+        if self.state.rename_page(id, name) {
+            self.schedule_save();
+        }
+        self.push_settings_state();
+    }
+}
+
+impl App {
+    /// The settings page recorded a shortcut for `which` ("prev" or "next"), or cleared it.
+    pub(super) fn set_pages_hotkey_from_page(
+        &mut self,
+        which: &str,
+        hotkey: Option<pecofence_core::hotkey::Hotkey>,
+    ) {
+        let text = hotkey.map(|h| h.to_string());
+        if which == "prev" {
+            self.state.config.settings.pages_prev_hotkey = text;
+        } else {
+            self.state.config.settings.pages_next_hotkey = text;
+        }
+        self.state.mark_dirty();
+        self.sync_page_hotkeys();
+        self.push_settings_state();
+        tracing::info!(which, ?hotkey, "settings: page hotkey set");
     }
 }

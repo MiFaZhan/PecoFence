@@ -309,6 +309,15 @@ pub struct Settings {
     /// 桌面分页: the next page. Ctrl+Alt+Right by default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pages_next_hotkey: Option<String>,
+    /// 桌面分页: holding the wheel and dragging sideways turns a page.
+    #[serde(default = "default_true")]
+    pub pages_drag: bool,
+    /// 桌面分页: the wheel on the bare desktop turns a page.
+    #[serde(default = "default_true")]
+    pub pages_wheel: bool,
+    /// 桌面分页: the dots of the page on screen show for a moment after a turn.
+    #[serde(default = "default_true")]
+    pub pages_dots: bool,
     #[serde(default)]
     pub icons: IconSettings,
     /// The user's Desktop folder as last seen, so a moved desktop (OneDrive, another drive) can
@@ -614,6 +623,9 @@ impl Default for Settings {
             windows_desktop_hotkey: None,
             pages_prev_hotkey: Some("Ctrl+Alt+Left".to_string()),
             pages_next_hotkey: Some("Ctrl+Alt+Right".to_string()),
+            pages_drag: true,
+            pages_wheel: true,
+            pages_dots: true,
             icons: IconSettings::default(),
             desktop_path: None,
             tools: ToolSettings::default(),
