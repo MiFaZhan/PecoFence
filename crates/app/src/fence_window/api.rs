@@ -532,6 +532,20 @@ impl FenceWindow {
         changed
     }
 
+    /// 桌面分页: keeps the anchor from showing this fence again without hiding it — the page
+    /// slides it off the monitor, so it must stay visible while it travels. `set_off_desktop`
+    /// would fade it out where it stands, which is the jump this is meant to avoid.
+    pub fn mark_off_desktop(&self, off: bool) {
+        if let Ok(mut guard) = self.anchor.try_borrow_mut()
+            && let Some(a) = guard.as_mut()
+        {
+            a.set_off_desktop(self.hwnd(), off);
+        }
+        if let Some(mut v) = self.view.borrow_mut().as_mut() {
+            v.off_desktop = off;
+        }
+    }
+
     /// Fades the window out (167 ms, shrinking to 0.97) ahead of its destruction. Returns
     /// true when the fade runs — the owner must keep the `FenceWindow` alive until
     /// `Command::FadeOutDone` arrives for its hwnd; false = already hidden, drop it now.

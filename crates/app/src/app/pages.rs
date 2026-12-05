@@ -305,6 +305,10 @@ impl App {
                 moved += 1;
                 continue;
             }
+            // A fence that is not on the page on screen is also marked off this desktop: the
+            // anchor shows any fence it finds hidden unless it is in that set, so a slide to
+            // the side of the monitor alone came back on the next re-anchor.
+            w.mark_off_desktop(!now);
             if now {
                 // Dragged in, it stands near its place and glides home from there. Parked off
                 // the monitor, it first goes to the edge it should come in from — the side the
