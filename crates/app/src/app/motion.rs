@@ -444,7 +444,12 @@ impl App {
         }
         self.reflow_pushed();
         // 桌面分页: the hand's latest place joins this frame's batch, with everything else that
-        // moves in it.
+        // moves in it. A hand still down keeps the clock running: the two entries only write the
+        // slot (they cannot ask for a frame from the window procedure), so without this a still
+        // desktop drew the drag not at all and only moved once something else animated.
+        if self.page_drag.is_some() {
+            more = true;
+        }
         self.apply_page_drag();
         self.apply_frame_positions();
         // Peek dimmer: a layered window, so its alpha is a client tween ticked here. The last

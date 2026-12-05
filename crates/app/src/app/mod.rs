@@ -156,8 +156,9 @@ const TIMER_PEEK_FOCUS_RETRY: usize = 49;
 const TIMER_PEEK_RAISE: usize = 79;
 /// The Peek has shown: its search box is made ahead of the first letter (`prepare_peek_search`).
 const TIMER_PEEK_SEARCH_READY: usize = 132;
-/// 桌面分页: how long the dots stay after a flip.
-const TIMER_PAGE_DOTS: usize = 133;
+/// 桌面分页: how long the dots stay after a flip. Not 133: the tray loan holds that one, and a
+/// timer id is per window — the dots would have eaten the tray's timeout.
+const TIMER_PAGE_DOTS: usize = 134;
 /// Low-frequency safety net for changes that did not produce a wallpaper notification.
 const TIMER_WALLPAPER_POLL: usize = 50;
 /// `events.subscribe` diff tick while at least one CLI stream is open (see `ipc.rs`).

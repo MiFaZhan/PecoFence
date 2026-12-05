@@ -24,6 +24,23 @@ impl App {
         }
         let after = self.state.config.current_page.clone();
         tracing::info!(?before, ?after, reason, "desktop page switched");
+        // A turn is the user asking to see a page, so it ends 快速隐藏 (the double-click that
+        // puts every fence away) — otherwise the page coming in stays hidden and the next
+        // double-click would *show* rather than hide. The Windows desktop mode is a separate,
+        // stronger mode and a turn does not end it.
+        if !self.windows_desktop {
+            let hidden = self
+                .anchor
+                .borrow()
+                .as_ref()
+                .is_some_and(|a| a.fences_hidden());
+            if hidden {
+                if let Some(a) = self.anchor.borrow_mut().as_mut() {
+                    a.set_fences_hidden(false, false, "desktop page turned");
+                }
+                tracing::info!(reason, "quick hide ended by a page turn");
+            }
+        }
         self.slide_pages(before.as_deref(), after.as_deref(), direction, reason);
         self.apply_desktop_visibility(reason);
         self.show_page_dots();
@@ -316,17 +333,6 @@ impl App {
             // the side of the monitor alone came back on the next re-anchor.
             w.mark_off_desktop(!now);
             if now {
-                // 快速隐藏 (double-click on the desktop) puts every fence away, and a page turn
-                // is the user asking to see the page: the fences of the page coming in are shown
-                // rather than slid while hidden, which left the new page empty.
-                if self
-                    .anchor
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(|a| a.quick_hides(w.hwnd(), self.windows_desktop))
-                {
-                    w.show(false);
-                }
                 // Dragged in, it stands near its place and glides home from there. Parked off
                 // the monitor, it first goes to the edge it should come in from — the side the
                 // hand did not go — and only then travels in, so both pages move the same way.
