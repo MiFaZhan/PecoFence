@@ -879,8 +879,8 @@
       <div class="group" id="pagesList"></div>
       <div class="card"><div class="l"><span class="ic">&#xE710;</span><div><div class="t">新建一页</div><div class="s">建好后到栅栏右键菜单里，把栅栏放进这一页</div></div></div><button class="accent" id="pageAdd">新建页</button></div>
       <h3>切换</h3>
-      <div class="card"><div class="l"><span class="ic">&#xE962;</span><div><div class="t">按住鼠标中键左右拖</div><div class="s">在桌面空白处或任意栅栏上都能拖；拖动距离超过一页行程的 22% 才翻页，短拖只看一眼、松手回弹</div></div></div><div class="toggle" role="switch" tabindex="0" data-bind="pages.dragEnabled"></div></div>
-      <div class="card"><div class="l"><span class="ic">&#xE765;</span><div><div class="t">在桌面空白处滚轮翻页</div><div class="s">上滚上一页，下滚下一页；指针停在栅栏里时滚轮仍然滚图标</div></div></div><div class="toggle" role="switch" tabindex="0" data-bind="pages.wheelEnabled"></div></div>
+      <div class="card"><div class="l"><span class="ic">&#xE962;</span><div><div class="t">按住鼠标中键左右拖</div><div class="s">在桌面空白处或任意栅栏上都能拖；拖动距离超过一页行程的 22% 才翻页，短拖只看一眼、松手回弹</div></div></div><div class="toggle" role="switch" tabindex="0" data-bind="pagesDrag"></div></div>
+      <div class="card"><div class="l"><span class="ic">&#xE765;</span><div><div class="t">在桌面空白处滚轮翻页</div><div class="s">上滚上一页，下滚下一页；指针停在栅栏里时滚轮仍然滚图标</div></div></div><div class="toggle" role="switch" tabindex="0" data-bind="pagesWheel"></div></div>
       <div class="card child"><div class="l"><div><div class="t">上一页快捷键</div><div class="s" id="pagePrevHotkeyHelp">在任何窗口前面都生效</div></div></div>
         <button type="button" class="hotkey-box" id="pagePrevHotkey" aria-label="上一页快捷键" aria-describedby="pagePrevHotkeyHelp"><span class="keys" id="pagePrevHotkeyKeys"></span><span class="ic">&#xE70F;</span></button>
         <label class="hotkey-win"><input type="checkbox" id="pagePrevHotkeyWin">包含 Win 键</label></div>
@@ -888,7 +888,7 @@
         <button type="button" class="hotkey-box" id="pageNextHotkey" aria-label="下一页快捷键" aria-describedby="pageNextHotkeyHelp"><span class="keys" id="pageNextHotkeyKeys"></span><span class="ic">&#xE70F;</span></button>
         <label class="hotkey-win"><input type="checkbox" id="pageNextHotkeyWin">包含 Win 键</label></div>
       <h3>提示</h3>
-      <div class="card"><div class="l"><span class="ic">&#xE9D9;</span><div><div class="t">翻页时在底部显示页码圆点</div><div class="s">屏幕下方中间出现几个点，当前页是亮的</div></div></div><div class="toggle" role="switch" tabindex="0" data-bind="pages.dots"></div></div>
+      <div class="card"><div class="l"><span class="ic">&#xE9D9;</span><div><div class="t">翻页时在底部显示页码圆点</div><div class="s">屏幕下方中间出现几个点，当前页是亮的</div></div></div><div class="toggle" role="switch" tabindex="0" data-bind="pagesDots"></div></div>
     </section>
 
     <section class="page" id="page-peek">
