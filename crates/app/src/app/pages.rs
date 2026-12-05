@@ -332,11 +332,11 @@ impl App {
                     .is_some_and(|a| a.quick_hides(w.hwnd(), self.windows_desktop));
                 if held {
                     // Where its page has it, so the next double-click shows it in the right
-                    // place — without being seen meanwhile. Its saved size goes with the place:
-                    // a bare move kept whatever size the last animation left it at.
+                    // place — without being seen meanwhile. No `set_off_desktop`: that registers
+                    // the window with the anchor as "away for another reason" and a later
+                    // 显示 would skip it. 快速隐藏 has its own way of showing them again.
                     w.settle_for_drag();
                     w.place_now(home);
-                    w.set_off_desktop(true);
                     moved += 1;
                     continue;
                 }
