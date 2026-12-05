@@ -36,6 +36,9 @@ impl App {
     /// Put the page `delta` steps from the current one on screen, wrapping around (`-1` and
     /// `+1` are the flip hotkeys). False when there is no page to go to.
     pub(super) fn step_page(&mut self, delta: isize, reason: &'static str) -> bool {
+        if !self.state.pages_active() {
+            return false;
+        }
         let next = pecofence_core::page::step(
             &self.state.config.pages,
             self.state.config.current_page.as_deref(),
@@ -191,7 +194,7 @@ impl App {
     /// [`PAGE_GESTURE_GAP`]: a free-spinning mouse sends many reports for one flick, and the
     /// fences take a quarter of a second to come and go.
     pub(super) fn page_gesture(&mut self, delta: isize) {
-        if !self.state.config.settings.pages_wheel {
+        if !self.state.pages_active() || !self.state.config.settings.pages_wheel {
             return;
         }
         let now = std::time::Instant::now();
@@ -227,6 +230,9 @@ impl App {
         direction_hint: Option<isize>,
         reason: &'static str,
     ) {
+        if !self.state.config.settings.pages_enabled {
+            return;
+        }
         let pages = self.state.config.pages.clone();
         let index = |id: Option<&str>| {
             id.and_then(|id| pages.iter().position(|p| p.id.eq_ignore_ascii_case(id)))
@@ -326,7 +332,7 @@ impl App {
     /// 桌面分页: the dots of the page on screen, at the bottom of the monitor under the
     /// pointer, for a moment. Called after each flip.
     pub(super) fn show_page_dots(&mut self) {
-        if !self.state.config.settings.pages_dots {
+        if !self.state.pages_active() || !self.state.config.settings.pages_dots {
             self.hide_page_dots();
             return;
         }
@@ -372,6 +378,9 @@ impl App {
     /// 桌面分页: at start-up, the fences of the pages that are not on screen stand off the
     /// monitor, where a slide would have left them, without an animation.
     pub(super) fn place_pages_at_start(&mut self) {
+        if !self.state.pages_active() {
+            return;
+        }
         let pages = self.state.config.pages.clone();
         let current = self.state.config.current_page.clone();
         if pages.len() < 2 || current.is_none() {
@@ -452,7 +461,7 @@ impl App {
     /// 桌面分页: a press of the wheel on the desktop or on a fence. The pages that are not on
     /// screen are brought to the edge they will slide in from, so the drag can show them.
     pub(super) fn page_drag_start(&mut self) {
-        if self.state.config.pages.len() < 2 || !self.state.config.settings.pages_drag {
+        if !self.state.pages_active() || !self.state.config.settings.pages_drag {
             return;
         }
         // How far a page has to travel here: the widest fence on screen decides, so the

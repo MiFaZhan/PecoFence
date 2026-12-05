@@ -875,7 +875,9 @@
     <section class="page" id="page-pages">
       <header class="page-header"><h2>桌面分页</h2></header>
       <p class="page-lede">把桌面分成几页，一页放工作、一页放游戏。按住鼠标中键左右拖，整页跟着手滑过去；也可以按快捷键切换。</p>
+      <div class="card"><div class="l"><span class="ic">&#xE8A9;</span><div><div class="t">启用桌面分页</div><div class="s">关着的时候只有一页，和没有这个功能时一样</div></div></div><div class="toggle" role="switch" tabindex="0" data-bind="pagesEnabled"></div></div>
       <h3>页</h3>
+      <div id="pagesBody">
       <div class="group" id="pagesList"></div>
       <div class="card"><div class="l"><span class="ic">&#xE710;</span><div><div class="t">新建一页</div><div class="s">建好后到栅栏右键菜单里，把栅栏放进这一页</div></div></div><button class="accent" id="pageAdd">新建页</button></div>
       <h3>切换</h3>
@@ -889,6 +891,7 @@
         <label class="hotkey-win"><input type="checkbox" id="pageNextHotkeyWin">包含 Win 键</label></div>
       <h3>提示</h3>
       <div class="card"><div class="l"><span class="ic">&#xE9D9;</span><div><div class="t">翻页时在底部显示页码圆点</div><div class="s">屏幕下方中间出现几个点，当前页是亮的</div></div></div><div class="toggle" role="switch" tabindex="0" data-bind="pagesDots"></div></div>
+      </div>
     </section>
 
     <section class="page" id="page-peek">
@@ -2610,6 +2613,9 @@
   function drawPages() {
     const p = state && state.pages;
     if (!p) return;
+    const on = !!state.settings.pagesEnabled;
+    const body = document.getElementById('pagesBody');
+    if (body) { body.style.opacity = on ? '' : '.45'; body.style.pointerEvents = on ? '' : 'none'; }
     const list = document.getElementById('pagesList');
     list.textContent = '';
     if (!p.pages.length) {

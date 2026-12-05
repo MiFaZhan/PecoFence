@@ -3143,9 +3143,18 @@ impl AppState {
     /// Whether the window of `fence` (its host's, for a tab) shows on the current desktop page
     /// (Fences "Pages").
     pub fn on_current_page(&self, fence: FenceId) -> bool {
+        // 桌面分页 off: one page, as PecoFence always was.
+        if !self.config.settings.pages_enabled {
+            return true;
+        }
         self.fence(self.host_of(fence)).is_none_or(|f| {
             f.shows_on_page(self.config.current_page.as_deref(), &self.config.pages)
         })
+    }
+
+    /// 桌面分页 is on and there is a page to flip to.
+    pub fn pages_active(&self) -> bool {
+        self.config.settings.pages_enabled && self.config.pages.len() > 1
     }
 
     /// Whether the window of `fence` is on screen now: on this virtual desktop and on this page.

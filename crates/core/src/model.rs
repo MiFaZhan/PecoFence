@@ -309,6 +309,10 @@ pub struct Settings {
     /// 桌面分页: the next page. Ctrl+Alt+Right by default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pages_next_hotkey: Option<String>,
+    /// 桌面分页: the whole feature. Off by default: a desktop with one page of fences is what
+    /// PecoFence did before pages existed, and someone who wants pages turns this on.
+    #[serde(default)]
+    pub pages_enabled: bool,
     /// 桌面分页: holding the wheel and dragging sideways turns a page.
     #[serde(default = "default_true")]
     pub pages_drag: bool,
@@ -623,6 +627,7 @@ impl Default for Settings {
             windows_desktop_hotkey: None,
             pages_prev_hotkey: Some("Ctrl+Alt+Left".to_string()),
             pages_next_hotkey: Some("Ctrl+Alt+Right".to_string()),
+            pages_enabled: false,
             pages_drag: true,
             pages_wheel: true,
             pages_dots: true,
